@@ -16,14 +16,10 @@ export interface Actions {
 
 /** Rak kaset bawaan. Semua sudah dicek boleh diputar di luar YouTube. */
 const TAPES = [
-  { id: 'rFZHOHl-L8A', title: 'Lofi untuk belajar', author: 'Lofi Girl' },
-  { id: 'c0_ejQQcrwI', title: 'Kedai kopi malam hujan', author: 'Calmed By Nature' },
-  { id: 'bHFKkCcUjW0', title: 'Piano Studio Ghibli', author: 'Vagabond' },
-  { id: 'WCCovrKvAtU', title: 'City pop Jepang 80-an', author: 'rainbeary' },
-  { id: '0nTO4zSEpOs', title: 'Jalan malam di Shibuya', author: 'VIRTUAL JAPAN' },
+  { id: 'UcOwc4sfOj0', title: 'Penitipan Anak, KHW Part 409', author: 'Nadia Omara' },
+  { id: 'ohGfR7F2-No', title: 'Manusia Menjadi Tuhan, Gara-Gara Teknologi', author: 'Vian Flash' },
+  { id: 'lPxPxdesjFI', title: 'Dreams (Instrumental)', author: 'Hixel Music' },
   { id: 'g6Ye4xwXyAw', title: 'Perapian 12 jam', author: 'FOBOS PLANET' },
-  { id: '52P0een2Z7Q', title: 'Kereta malam Gajayana', author: 'AlphaRP Railway' },
-  { id: 'mPZkdNFkNps', title: 'Hujan di jendela', author: 'Relaxing Ambience ASMR' },
 ];
 
 const I = {

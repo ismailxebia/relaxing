@@ -37,9 +37,8 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .off { opacity: 0; visibility: hidden; pointer-events: none !important; }
 
 .intro { position: absolute; left: var(--pad); bottom: var(--pad); max-width: 30rem; text-shadow: 0 1px 24px rgb(0 0 0 / .7); }
-.intro::before { content: ''; position: absolute; inset: -110px -220px -80px -80px; z-index: -1; background: radial-gradient(closest-side, rgb(12 6 3 / .7), rgb(12 6 3 / .35) 60%, transparent); }
-.intro h1 { margin: 0 0 .5rem; font-size: clamp(2.1rem, 5.2vw, 3.7rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 560; text-wrap: balance; }
-.intro p { margin: 0 0 1.5rem; color: #e2cfac; max-width: 25rem; font-size: 1.04rem; text-wrap: balance; }
+.intro::before { content: ''; position: absolute; inset: -150px -240px -120px -140px; z-index: -1; background: radial-gradient(closest-side, rgb(12 6 3 / .82), rgb(12 6 3 / .58) 55%, transparent); }
+.intro h1 { margin: 0 0 1.6rem; max-width: 27rem; font: 400 clamp(1.3rem, 2.1vw, 1.75rem)/1.5 'Special Elite', 'Courier New', monospace; text-wrap: pretty; }
 .solid { background: var(--cream); color: var(--ink); font-weight: 620; padding: .72rem 1.25rem; border-radius: 10px; min-height: 44px; transition: background .2s; }
 .solid:hover { background: #fff6e2; }
 .solid:disabled { background: rgb(244 230 203 / .2); color: var(--cream); cursor: progress; font-variant-numeric: tabular-nums; }

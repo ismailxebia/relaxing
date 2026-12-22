@@ -1,5 +1,6 @@
 import '@fontsource-variable/instrument-sans';
 import '@fontsource/vt323';
+import '@fontsource/special-elite/latin-400.css';
 import './style.css';
 import type { Tv } from '../media/tv';
 import { parseLink, thumb } from '../media/youtube';
@@ -55,8 +56,7 @@ const mmss = (s: number) => { s = Math.max(0, Math.floor(s)); const h = Math.flo
 export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   root.innerHTML = `
   <section class="intro fade">
-    <h1><span class="kamar">Sudah sore. Duduk dulu.</span><span class="teras">Berhenti sejenak,</span></h1>
-    <p><span class="kamar">Pilih video YouTube, putar di monitor, lalu biarkan mataharinya turun pelan-pelan.</span><span class="teras">kamu hanya perlu pulang untuk menikmati setiap cerita</span></p>
+    <h1><span class="kamar">Tenang ya... waktu memang berjalan tapi tidak mengapa kamu berhenti sebentar</span><span class="teras">Berhenti sejenak, kamu hanya perlu pulang untuk menikmati setiap cerita</span></h1>
     <button class="solid" id="enter" disabled>Menyiapkan… 0%</button>
   </section>
 

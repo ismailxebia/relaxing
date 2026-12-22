@@ -35,7 +35,9 @@ export class Tv {
   private token = 0;
   private errStreak = 0;
 
-  constructor(private u: Uniforms, private ev: TvEvents) {
+  private u: Uniforms | null = null;
+
+  constructor(private ev: TvEvents) {
     this.css.domElement.className = 'css3d';
     this.holder.className = 'tv';
     this.frame.className = 'tv-frame';
@@ -55,6 +57,10 @@ export class Tv {
   private save() {
     try { localStorage.setItem(STORE, JSON.stringify({ queue: this.queue, volume: this.volume })); } catch { /* abaikan */ }
   }
+
+  /** Layar milik map yang sedang aktif. Saat pindah map, iframe tetap hidup dan suaranya terus jalan. */
+  bind(u: Uniforms) { this.u = u; }
+  unbind() { this.u = null; this.holder.style.visibility = 'hidden'; }
 
   mount(rig: ScreenRig) {
     this.rig = rig;
@@ -194,7 +200,8 @@ export class Tv {
   /** Seberapa terang layar menerangi ruangan (0 = mati). */
   glow = 0;
   update(cam: THREE.PerspectiveCamera, dt: number, time: number) {
-    const u = this.u, waiting = this.loaded && (!this.revealed || performance.now() < this.busyUntil);
+    const u = this.u; if (!u) return;
+    const waiting = this.loaded && (!this.revealed || performance.now() < this.busyUntil);
     u.uPower.value = damp(u.uPower.value, this.on ? 1 : 0, this.on ? 3.2 : 9, dt);
     u.uStatic.value = damp(u.uStatic.value, waiting && this.on ? 1 : 0, waiting ? 22 : 8, dt);
     u.uVideo.value = damp(u.uVideo.value, this.loaded && !waiting ? 1 : 0, 9, dt);

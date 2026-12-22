@@ -21,7 +21,8 @@ export const view = {
 };
 let watching = false, locked = false, job = 0;
 const subs: (() => void)[] = [];
-export const onView = (f: () => void) => { subs.push(f); };
+/** Mengembalikan fungsi untuk berhenti berlangganan. */
+export const onView = (f: () => void) => { subs.push(f); return () => { subs.splice(subs.indexOf(f), 1); }; };
 
 export function measure() {
   const w = innerWidth, h = innerHeight, c = document.body.classList;

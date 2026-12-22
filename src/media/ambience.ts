@@ -2,7 +2,7 @@ import { clamp } from '../core/globals';
 
 /** Suara ruangan disintesis langsung, tanpa file audio: angin, gesekan daun, jangkrik, dengung tabung. */
 export class Ambience {
-  private ctx: AudioContext | null = null;
+  private ctx: AudioContext | null = null; private noiseBuf!: AudioBuffer;
   private master!: GainNode; private wind!: GainNode; private windF!: BiquadFilterNode; private leaf!: GainNode; private cricket!: GainNode; private hum!: GainNode; private rain!: GainNode; private drum!: GainNode; private tok!: GainNode; private nextTok = 0;
   volume = 0.55;
   started = false;
@@ -12,7 +12,7 @@ export class Ambience {
     this.started = true;
     const c = (this.ctx = new AudioContext());
     this.master = c.createGain(); this.master.gain.value = 0; this.master.connect(c.destination);
-    const len = c.sampleRate * 6, buf = c.createBuffer(2, len, c.sampleRate);
+    const len = c.sampleRate * 6, buf = (this.noiseBuf = c.createBuffer(2, len, c.sampleRate));
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0;
       for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.16; }
@@ -47,6 +47,29 @@ export class Ambience {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((0.008 + Math.random() * 0.028) * (0.5 + rain * 0.5), t + 0.002); g.gain.exponentialRampToValueAtTime(1e-4, t + len);
     p.pan.value = -0.8 + Math.random() * 0.9;
     o.connect(g).connect(p).connect(this.tok); o.start(t); o.stop(t + len + 0.02);
+  }
+
+  /**
+   * Geluduk, disintesis: retakan pendek (hanya bila dekat), lalu gemuruh yang bergulung dan makin rendah.
+   * `power` 0 = jauh sekali, 1 = di atas rumah.
+   */
+  thunder(delay: number, power: number) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const c = this.ctx, t0 = c.currentTime + delay, dur = 4.5 + (1 - power) * 3 + Math.random() * 2;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.playbackRate.value = 0.32 + 0.12 * Math.random();
+    const lp = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner(); lp.type = 'lowpass'; lp.Q.value = 0.6;
+    lp.frequency.setValueAtTime(150 + power * 620, t0); lp.frequency.exponentialRampToValueAtTime(58, t0 + dur);
+    // Gulungan: beberapa puncak acak yang makin lemah.
+    const n = 48, curve = new Float32Array(n); let v = 0;
+    for (let i = 0; i < n; i++) { const x = i / (n - 1); if (Math.random() < 0.24) v = 1; v *= 0.80; curve[i] = (0.32 + 0.68 * v) * Math.min(1, x * (4 + power * 26)) * (1 - x) ** 1.7 * (0.5 + 1.1 * power); }
+    curve[0] = curve[n - 1] = 0; g.gain.value = 0; g.gain.setValueCurveAtTime(curve, t0, dur);
+    pan.pan.setValueAtTime(-0.5 + Math.random(), t0); pan.pan.linearRampToValueAtTime(-0.5 + Math.random(), t0 + dur);
+    src.connect(lp).connect(g).connect(pan).connect(this.master); src.start(t0, Math.random() * 4); src.stop(t0 + dur + 0.1);
+    if (power > 0.55) {
+      const s2 = c.createBufferSource(), hp = c.createBiquadFilter(), g2 = c.createGain(); s2.buffer = this.noiseBuf; s2.loop = true; s2.playbackRate.value = 1.1; hp.type = 'bandpass'; hp.frequency.value = 1500; hp.Q.value = 0.4;
+      g2.gain.setValueAtTime(0, t0); let at = t0; for (let i = 0; i < 4; i++) { g2.gain.linearRampToValueAtTime((power - 0.5) * (0.9 - i * 0.17), at + 0.006); g2.gain.exponentialRampToValueAtTime(0.012, at + 0.05 + Math.random() * 0.05); at += 0.06 + Math.random() * 0.07; }
+      g2.gain.exponentialRampToValueAtTime(1e-4, at + 0.5); s2.connect(hp).connect(g2).connect(pan); s2.start(t0, Math.random() * 4); s2.stop(at + 0.6);
+    }
   }
 
   update(gust: number, night: number, screen: number, duck: number, rain = 0) {

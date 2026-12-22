@@ -39,7 +39,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .intro { position: absolute; left: var(--pad); bottom: var(--pad); max-width: 30rem; text-shadow: 0 1px 24px rgb(0 0 0 / .7); }
 .intro::before { content: ''; position: absolute; inset: -110px -220px -80px -80px; z-index: -1; background: radial-gradient(closest-side, rgb(12 6 3 / .7), rgb(12 6 3 / .35) 60%, transparent); }
 .intro h1 { margin: 0 0 .5rem; font-size: clamp(2.1rem, 5.2vw, 3.7rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 560; text-wrap: balance; }
-.intro p { margin: 0 0 1.5rem; color: #e2cfac; max-width: 25rem; font-size: 1.04rem; }
+.intro p { margin: 0 0 1.5rem; color: #e2cfac; max-width: 25rem; font-size: 1.04rem; text-wrap: balance; }
 .solid { background: var(--cream); color: var(--ink); font-weight: 620; padding: .72rem 1.25rem; border-radius: 10px; min-height: 44px; transition: background .2s; }
 .solid:hover { background: #fff6e2; }
 .solid:disabled { background: rgb(244 230 203 / .2); color: var(--cream); cursor: progress; font-variant-numeric: tabular-nums; }
@@ -139,6 +139,10 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: 0; bord
 .tip { position: fixed; left: 0; top: 0; padding: 5px 10px; background: var(--panel); border-radius: 7px; font-size: .87rem; pointer-events: none !important; white-space: nowrap; }
 .drop { position: absolute; inset: 14px; border: 2px dashed var(--ember); border-radius: 16px; display: grid; place-items: center; font-size: 1.3rem; font-weight: 560; background: rgb(20 11 7 / .5); }
 
+/* ---------- per map ---------- */
+body[data-map=teras] .kamar, body[data-map=kamar] .teras { display: none !important; }
+.cover { position: absolute; inset: 0; display: grid; place-items: center; background: #060505; color: var(--cream-dim); font-variant-numeric: tabular-nums; transition: opacity .45s ease, visibility .45s; }
+
 /* ---------- HP ----------
    Kelas dipasang viewport.ts: .port = berdiri, .land = miring, .small = keduanya, .turned = diputar lewat CSS (iPhone layar penuh).
    Prinsipnya ringkas: tiga tombol di kamar, dua saat menonton; sisanya di dalam panel. */
@@ -159,7 +163,7 @@ body { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px
 .small .dock .chip { display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 92px; min-height: 52px; padding: 0; background: none; border: 0; border-radius: 14px; font-size: .8rem; }
 .small .dock .chip:active { background: var(--fill); }
 .small .dock .chip svg { width: 21px; height: 21px; }
-.small .dock #rainBtn, .small .dock #seat { display: none; }
+.small .dock #rainBtn, .small .dock #seat, .small .dock #mapBtn { display: none; }
 .small #dockFull { display: flex; }
 .small .top { position: absolute; display: flex; justify-content: space-between; left: var(--l); right: var(--r); top: var(--t); pointer-events: none; }
 .small .top .chip { pointer-events: auto; min-height: 42px; padding: 0 14px; border-radius: 21px; font-size: .9rem; }

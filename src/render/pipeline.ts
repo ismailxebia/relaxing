@@ -4,10 +4,9 @@ import { dayState } from '../core/daytime';
 import { KEYLIGHT, NOISE } from '../core/glsl';
 import { LAYER, WIN } from '../core/layout';
 import { Fsq } from './fsq';
+import { Post, rt } from './post';
 
-const HF = THREE.HalfFloatType;
 const WINDOW = new THREE.Box3(new THREE.Vector3(-0.1, WIN.y0, WIN.z0), new THREE.Vector3(0.06, WIN.y1, WIN.z1));
-const rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(4, 4, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
 
 export interface Quality {
   dpr: number; maxPx: number; samples: number;
@@ -35,11 +34,10 @@ export const QUALITY: Record<'hemat' | 'sedang' | 'tinggi', Quality> = {
 export class Pipeline {
   private sceneRT = rt({ samples: 4, depthBuffer: true });
   private preRT = rt({ depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  private outRT = rt({ samples: 4, depthBuffer: true }); private outBlur = rt({ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private ldr = rt({ type: THREE.UnsignedByteType }); private outCam = new THREE.PerspectiveCamera();
+  private outRT = rt({ samples: 4, depthBuffer: true }); private outBlur = rt({ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private outCam = new THREE.PerspectiveCamera();
   private giRaw = rt(); private giA = rt(); private giB = rt(); private giOut = rt();
   private volA = rt(); private volB = rt();
   private comp = rt();
-  private down: THREE.WebGLRenderTarget[] = []; private up: THREE.WebGLRenderTarget[] = [];
   private pre: THREE.ShaderMaterial; private gi: THREE.ShaderMaterial; private giAcc: THREE.ShaderMaterial; private giBlur: THREE.ShaderMaterial;
   private vol: THREE.ShaderMaterial; private volBlur: THREE.ShaderMaterial; private composite: THREE.ShaderMaterial;
   private dof: THREE.ShaderMaterial;
@@ -49,7 +47,8 @@ export class Pipeline {
   blurOut = 0.0042;
   /** 0 = kamera jauh, 1 = menonton: kabut di atas video dikurangi. */
   watch = 0;
-  private dn: THREE.ShaderMaterial; private upm: THREE.ShaderMaterial; readonly final: THREE.ShaderMaterial; private aa: THREE.ShaderMaterial;
+  private post: Post;
+  get final() { return this.post.final; }
   private prevVP = new THREE.Matrix4(); private frame = 0;
   private preCam = new THREE.PerspectiveCamera(); private frustum = new THREE.Frustum(); private vp = new THREE.Matrix4();
   /** Saat menonton, jendela di luar pandangan: pohon, hujan, dan air di kaca tidak perlu digambar. */
@@ -59,6 +58,7 @@ export class Pipeline {
   screenGlow = new THREE.Color();
 
   constructor(private fsq: Fsq) {
+    this.post = new Post(fsq, this.screenGlow); this.post.final.uniforms.uTint.value = dayState.shadowTint;
     this.pre = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       vertexShader: `varying vec3 vN; varying float vZ; void main(){
@@ -133,61 +133,12 @@ export class Pipeline {
     this.composite = fsq.material(`varying vec2 vUv; uniform sampler2D tCol,tVol; uniform vec3 uGlow; uniform float uVid;
       void main(){ vec4 c=texture2D(tCol,vUv); gl_FragColor=vec4(max(c.rgb+texture2D(tVol,vUv).rgb*mix(uVid,1.,c.a),0.),c.a); }`,
       { tCol: { value: this.sceneRT.texture }, tVol: { value: this.volA.texture }, uGlow: { value: this.screenGlow }, uVid: { value: 0.45 } });
-    this.dn = fsq.material(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx; uniform vec3 uGlow; uniform float uFirst;
-      vec3 S(vec2 o){ vec4 c=texture2D(tMap,vUv+o*uPx); if(uFirst>.5){ c.rgb=min(c.rgb,vec3(24.))+uGlow*(1.-c.a)*.55; } return c.rgb; }
-      void main(){ vec3 a=S(vec2(0.))*.125; a+=(S(vec2(-1,-1))+S(vec2(1,-1))+S(vec2(-1,1))+S(vec2(1,1)))*.125;
-        a+=(S(vec2(-2,0))+S(vec2(2,0))+S(vec2(0,-2))+S(vec2(0,2)))*.0625; a+=(S(vec2(-2,-2))+S(vec2(2,-2))+S(vec2(-2,2))+S(vec2(2,2)))*.03125; gl_FragColor=vec4(a,1.); }`,
-      { tMap: { value: null }, uPx: { value: new THREE.Vector2() }, uGlow: { value: this.screenGlow }, uFirst: { value: 0 } });
-    this.upm = fsq.material(`varying vec2 vUv; uniform sampler2D tMap,tBase; uniform vec2 uPx; uniform float uK;
-      void main(){ vec3 s=texture2D(tMap,vUv).rgb*.25; s+=(texture2D(tMap,vUv+uPx*vec2(1,0)).rgb+texture2D(tMap,vUv-uPx*vec2(1,0)).rgb+texture2D(tMap,vUv+uPx*vec2(0,1)).rgb+texture2D(tMap,vUv-uPx*vec2(0,1)).rgb)*.125;
-        s+=(texture2D(tMap,vUv+uPx).rgb+texture2D(tMap,vUv-uPx).rgb+texture2D(tMap,vUv+uPx*vec2(1,-1)).rgb+texture2D(tMap,vUv+uPx*vec2(-1,1)).rgb)*.0625;
-        gl_FragColor=vec4(mix(texture2D(tBase,vUv).rgb,s,uK),1.); }`, { tMap: { value: null }, tBase: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 0.62 } });
-    this.final = fsq.material(`${NOISE} varying vec2 vUv; uniform sampler2D tCol,tBloom,tSoft; uniform float uExp,uTime,uNight,uFade,uSoft,uVidBloom; uniform vec2 uRes; uniform vec3 uTint;
-      vec3 film(vec3 x){ // kurva filmik ACES (Hill)
-        x=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*x;
-        x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);
-        return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.); }
-      void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec2 ca=c*r2*.0065;
-        vec4 m=texture2D(tCol,vUv); vec3 col=vec3(texture2D(tCol,vUv+ca).r,m.g,texture2D(tCol,vUv-ca).b);
-        float a=m.a;
-        vec3 soft=texture2D(tSoft,vUv).rgb,bl=texture2D(tBloom,vUv).rgb;
-        col=mix(col,soft,uSoft*smoothstep(.07,.42,r2)*a);          /* sudut lensa lama yang lembut */
-        col=col*(1.-.13*a)+bl*mix(uVidBloom,.155,a);                      /* pro-mist: highlight merembes */
-        col+=bl*vec3(1.,.28,.06)*.055*mix(uVidBloom*8.,1.,a);                              /* halation film */
-        col*=uExp*uTint; col*=1.-smoothstep(.12,.72,r2)*.62*a;
-        vec3 t=film(col*1.15);
-        float l=dot(t,vec3(.2126,.7152,.0722));
-        t=mix(vec3(l),t,1.06);
-        t+=(mix(vec3(.013,.0085,.005),vec3(.005,.008,.017),uNight)*(1.-l)*(1.-l))*a;  /* hitam yang sedikit terangkat */
-        t=mix(t,t*vec3(1.045,1.,.93),smoothstep(.25,.9,l)*(1.-uNight*.8));
-        t=pow(max(t,0.),vec3(1./2.2));
-        gl_FragColor=vec4(clamp(t,0.,1.)*uFade,mix(1.,a,uFade)); }`,
-      { tCol: { value: this.comp.texture }, tBloom: { value: null }, tSoft: { value: null }, uExp: { value: 1 }, uTime: G.uTime, uNight: G.uNight, uFade: { value: 0 }, uVidBloom: { value: 0.12 }, uSoft: { value: 0.6 }, uRes: G.uRes, uTint: { value: dayState.shadowTint } });
-    // Anti-gerigi setelah tone mapping: MSAA pada nilai HDR tetap bergerigi di tepi yang sangat kontras,
-    // paling terlihat di tepi layar monitor. Alpha ikut dihaluskan. Butir film ditambahkan terakhir.
-    this.aa = fsq.material(`${NOISE} varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uRes; uniform float uTime;
-      float L(vec4 c){ return dot(c.rgb,vec3(.299,.587,.114))+(1.-c.a)*.22; }
-      void main(){ vec2 px=1./uRes; vec4 M=texture2D(tMap,vUv); float m=L(M);
-        float nw=L(texture2D(tMap,vUv+vec2(-1,1)*px)),ne=L(texture2D(tMap,vUv+px)),sw=L(texture2D(tMap,vUv-px)),se=L(texture2D(tMap,vUv+vec2(1,-1)*px));
-        float mn=min(m,min(min(nw,ne),min(sw,se))),mx=max(m,max(max(nw,ne),max(sw,se))); vec4 o=M;
-        if(mx-mn>max(.035,mx*.10)){ vec2 d=vec2(-((nw+ne)-(sw+se)),-((nw+sw)-(ne+se)));
-          float rd=max((nw+ne+sw+se)*.03125,.0078),rc=1./(min(abs(d.x),abs(d.y))+rd); d=clamp(d*rc,-8.,8.)*px;
-          vec4 A=.5*(texture2D(tMap,vUv+d*(1./3.-.5))+texture2D(tMap,vUv+d*(2./3.-.5)));
-          vec4 B=A*.5+.25*(texture2D(tMap,vUv-d*.5)+texture2D(tMap,vUv+d*.5)); float b=L(B); o=(b<mn||b>mx)?A:B; }
-        float l=dot(o.rgb,vec3(.2126,.7152,.0722));
-        vec2 gp=floor(gl_FragCoord.xy/max(1.,uRes.y/1080.)); float ft=floor(uTime*24.); float gr=hash12(gp+fract(ft*.297)*311.)+hash12(gp*1.7+fract(ft*.154)*173.)-1.;
-        o.rgb+=(gr*.027*(1.-.55*l)+(hash12(gl_FragCoord.xy+uTime)-.5)/255.)*o.a; o=clamp(o,0.,1.);
-        /* Di atas video, pantulan adalah cahaya dengan alpha 0. Layar P3 (semua Mac baru) mengonversi warna dengan membagi alpha,
-           sehingga cahaya itu lenyap. Alpha harus selalu >= warna supaya nilainya sah; hasilnya seperti blend "screen". */
-        o.a=max(o.a,max(o.r,max(o.g,o.b))); gl_FragColor=o; }`,
-      { tMap: { value: this.ldr.texture }, uRes: G.uRes, uTime: G.uTime });
-    for (let i = 0; i < 7; i++) { this.down.push(rt()); this.up.push(rt()); }
   }
 
   resize(w: number, h: number) {
     G.uRes.value.set(w, h);
     if (this.sceneRT.samples !== this.q.samples) { this.sceneRT.dispose(); this.sceneRT.samples = this.q.samples; }
-    this.sceneRT.setSize(w, h); this.comp.setSize(w, h); this.ldr.setSize(w, h);
+    this.sceneRT.setSize(w, h); this.comp.setSize(w, h); this.post.resize(w, h);
     G.uTaps.value = this.q.taps; this.gi.uniforms.N.value = this.q.giN; this.dof.uniforms.uN.value = this.q.outN;
     this.outRT.setSize(Math.ceil(w * this.q.out), Math.ceil(h * this.q.out)); this.outBlur.setSize(Math.ceil(w * this.q.out), Math.ceil(h * this.q.out));
     const gw = Math.ceil(w * this.q.gi), gh = Math.ceil(h * this.q.gi);
@@ -196,8 +147,6 @@ export class Pipeline {
     for (const m of [this.giAcc, this.giBlur, this.vol, this.volBlur]) m.uniforms.uRes2 = this.gi.uniforms.uRes2;
     const vw = Math.ceil(w * this.q.vol), vh = Math.ceil(h * this.q.vol);
     this.volA.setSize(vw, vh); this.volB.setSize(vw, vh);
-    let bw = w, bh = h;
-    for (let i = 0; i < 7; i++) { bw = Math.max(2, bw >> 1); bh = Math.max(2, bh >> 1); this.down[i].setSize(bw, bh); this.up[i].setSize(bw, bh); }
     this.frame = 0;
   }
 
@@ -246,15 +195,7 @@ export class Pipeline {
     this.composite.uniforms.uVid.value = 0.45 - 0.37 * this.watch; this.final.uniforms.uVidBloom.value = 0.12 - 0.07 * this.watch;
     f.render(r, this.composite, this.comp);
 
-    // 5. bloom bertingkat
-    let src: THREE.WebGLRenderTarget = this.comp;
-    const lv = this.q.bloom;
-    this.down.slice(0, lv).forEach((d, i) => { const u = this.dn.uniforms; u.tMap.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i === 0 ? 1 : 0; f.render(r, this.dn, d); src = d; });
-    for (let i = lv - 2; i >= 0; i--) { const u = this.upm.uniforms; u.tMap.value = src.texture; u.tBase.value = this.down[i].texture; u.uPx.value.set(1.4 / src.width, 1.4 / src.height); f.render(r, this.upm, this.up[i]); src = this.up[i]; }
-
-    // 6. grade
-    const u = this.final.uniforms; u.tBloom.value = this.up[0].texture; u.tSoft.value = this.down[1].texture; u.uExp.value = dayState.exposure;
-    f.render(r, this.final, this.ldr);
-    f.render(r, this.aa, null);
+    // 5. bloom, warna film, anti-gerigi
+    this.post.render(r, this.comp, this.q.bloom, dayState.exposure);
   }
 }

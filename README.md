@@ -1,6 +1,13 @@
 # Cozy Watch
 
-Kamar senja virtual untuk nonton YouTube. Three.js + Vite + TypeScript.
+Tempat virtual yang nyaman untuk nonton YouTube. Three.js + Vite + TypeScript.
+
+Ada dua tempat, dipilih lewat tombol **Ke teras** / **Ke kamar** atau di panel Atur:
+
+- **Kamar senja**: monitor di meja dekat jendela, sore sampai malam.
+- **Teras hujan**: duduk di teras dengan laptop di pangkuan, hujan dan sesekali geluduk. Waktunya Pagi, Sore, Senja, atau Malam.
+
+Hanya satu tempat yang dimuat. Saat pindah, tempat lama dilepas dari memori dan video tetap jalan.
 
 ```bash
 npm install
@@ -12,7 +19,8 @@ npm run build    # hasil di dist/
 
 - **Putar video**: tempel link di panel, tekan Ctrl/Cmd+V di mana saja, atau seret link ke halaman. Mendukung `watch`, `youtu.be`, `shorts`, `live`, playlist, dan `?t=`.
 - **Hujan**: tombol Hujan di bawah, derasnya diatur di Atur kamar. **Ke jendela** memindahkan kursi ke dekat kaca.
-- **Klik benda**: monitor (nonton dari dekat), lampu, kisi jendela, jam weker (majukan waktu), boombox (suara kamar), tombol power.
+- **Klik benda di kamar**: monitor (nonton dari dekat), lampu, kisi jendela, jam weker (majukan waktu), boombox (suara kamar), tombol power.
+- **Di teras**: klik laptop untuk nonton dari dekat, geser layar untuk menengok. Hujan, geluduk, lampu gantung, dan angin diatur di Atur teras.
 - **Saat menonton**: spasi = putar/jeda, panah = maju/mundur 10 detik, M = bisukan, F = layar penuh, Esc = mundur. Tombol **Layar penuh** juga selalu ada di pojok kanan atas.
 - **Di HP**: tiga tombol di kamar (Putar video, Atur kamar, Layar penuh) dan dua saat menonton (putar/jeda, Layar penuh); semuanya hilang sendiri dan muncul lagi dengan satu sentuhan. Layar penuh memutar video jadi miring. Tombol atau gestur kembali mundur satu langkah di dalam kamar. Di iPhone, bar Safari hanya hilang bila situsnya dibuka lewat **Bagikan > Tambah ke Layar Utama**.
 
@@ -20,8 +28,16 @@ npm run build    # hasil di dist/
 
 | Bagian | File |
 | --- | --- |
+| Setelan, video, pindah tempat | `src/main.ts`, `src/maps/world.ts` |
+| Kamar: perakitan adegan | `src/maps/kamar.ts` |
+| Teras: perakitan adegan, kamera | `src/maps/teras/index.ts` |
+| Teras: warna per jam | `src/maps/teras/waktu.ts` |
+| Teras: cahaya, bangunan, tirai, kaca | `src/maps/teras/light.ts`, `src/maps/teras/terrace.ts` |
+| Teras: hujan, geluduk | `src/maps/teras/rain.ts`, `src/maps/teras/storm.ts` |
+| Teras: langit, hutan, pohon, dahan yang masuk ke teras, bunga | `src/maps/teras/backdrop.ts`, `pohon.ts`, `ranting.ts`, `plants.ts` |
+| Teras: laptop, selimut, cangkir | `src/maps/teras/lap.ts` |
 | Cahaya matahari (jendela, kisi, tirai, daun, bayangan) | `src/core/glsl.ts`, `src/render/keylight.ts` |
-| Warna per jam (sore sampai malam) | `src/core/daytime.ts` |
+| Kamar: warna per jam (sore sampai malam) | `src/core/daytime.ts` |
 | Pipeline render (SSGI/AO, god rays, bokeh, bloom, grade film) | `src/render/pipeline.ts` |
 | Kamar, komputer, benda, pohon di luar | `src/world/` |
 | Air di kaca: tetes, penyatuan, aliran, jejak | `src/world/glass.ts` (simulasi), `src/world/rain.ts` (tampilan kaca, garis hujan, cipratan daun) |
@@ -36,16 +52,18 @@ Pilihannya ada di Atur kamar. `Otomatis` memilih Hemat atau Sedang, dan turun sa
 
 Semua mode berjalan 60 fps; bedanya hanya resolusi dan kehalusan bayangan/blur.
 
-| Mode | Waktu GPU per frame | Beban GPU di 60 fps |
-| --- | --- | --- |
-| Hemat | 2,4-2,8 ms | 15-17% |
-| Sedang | 6,3-7,2 ms | 38-43% |
-| Tinggi | 12-13,5 ms | 73-81% |
+Waktu GPU per frame. Batas untuk 60 fps adalah 16,7 ms:
 
-Diukur di M4 Pro pada 1512x900 @2x. Perangkat lain akan berbeda. Semua angka diatur di `QUALITY` dalam `src/render/pipeline.ts`.
+| Mode | Kamar | Teras, duduk | Teras, nonton dari dekat |
+| --- | --- | --- | --- |
+| Hemat | 2,4-2,8 ms | 3,0 ms | 4,2 ms |
+| Sedang | 6,3-7,2 ms | 6,8 ms | 8,7 ms |
+| Tinggi | 12-13,5 ms | 11,2 ms | 15,7 ms |
+
+Diukur di M4 Pro pada 1512x900 @2x. Perangkat lain akan berbeda. Angkanya diatur di `QUALITY` dalam `src/render/pipeline.ts` (kamar) dan `src/maps/teras/renderer.ts` (teras). Chrome membatasi semua halaman ke 30 fps saat Penghemat Energi aktif, biasanya waktu baterai lemah.
 
 Kalau menambah model glTF: hindari material `transmission` (kaca tembus pandang). Satu saja membuat three.js menggambar seluruh kamar dua kali tiap frame.
 
 ## Aset
 
-Model dan tekstur di `public/` dari [Poly Haven](https://polyhaven.com) (CC0).
+Semua model, tekstur, dan foto lingkungan di `public/` dari [Poly Haven](https://polyhaven.com) (CC0). Pohon terdekat (`ranting.glb`) adalah potongan model 3D `tree_small_02`; pohon di belakangnya gambar datar yang dibuat dari model `tree_small_02`, `island_tree_02`, dan `jacaranda_tree`; ruang di balik kaca adalah potongan `lythwood_lounge`.

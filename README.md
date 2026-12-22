@@ -13,7 +13,7 @@ npm run build    # hasil di dist/
 - **Putar video**: tempel link di panel, tekan Ctrl/Cmd+V di mana saja, atau seret link ke halaman. Mendukung `watch`, `youtu.be`, `shorts`, `live`, playlist, dan `?t=`.
 - **Hujan**: tombol Hujan di bawah, derasnya diatur di Atur kamar. **Ke jendela** memindahkan kursi ke dekat kaca.
 - **Klik benda**: monitor (nonton dari dekat), lampu, kisi jendela, jam weker (majukan waktu), boombox (suara kamar), tombol power.
-- **Saat menonton**: spasi = putar/jeda, panah = maju/mundur 10 detik, M = bisukan, F = layar penuh, Esc = mundur.
+- **Saat menonton**: spasi = putar/jeda, panah = maju/mundur 10 detik, M = bisukan, F = layar penuh, Esc = mundur. Tombol **Layar penuh** juga selalu ada di pojok kanan atas.
 
 ## Peta kode
 

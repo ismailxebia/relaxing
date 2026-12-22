@@ -39,6 +39,7 @@ const I = {
   win: '<svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="15" rx="1"/><path d="M5 11h14M12 3.5V18.5M3.5 21h17"/></svg>',
   fit: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9.5L5.7 12 8 14.5M16 9.5l2.3 2.5-2.3 2.5"/></svg>',
   full: '<svg viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg>',
+  unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
 };
 const TIMES: [string, number][] = [['Sore', 16.4], ['Senja', 17.4], ['Magrib', 18.15], ['Malam', 20.5]];
 
@@ -52,6 +53,8 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     <p>Pilih video YouTube, putar di monitor, lalu biarkan mataharinya turun pelan-pelan.</p>
     <button class="solid" id="enter" disabled>Menyiapkan kamar… 0%</button>
   </section>
+
+  <button class="chip corner fade" id="corner" data-full></button>
 
   <nav class="dock fade off">
     <button class="chip" id="openDeck" aria-expanded="false">${I.tape}Putar video</button>
@@ -103,9 +106,9 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
       <input type="range" id="vol" min="0" max="100" aria-label="Volume video" />
       <span class="now" id="now"></span>
       <button class="ic" id="fill" aria-label="Penuhi layar CRT" title="Penuhi layar CRT">${I.fit}</button>
-      <button class="ic" id="full" aria-label="Layar penuh" title="Layar penuh">${I.full}</button>
       <button class="ic txt" id="deck2">Ganti video</button>
       <button class="ic txt" id="back">Mundur</button>
+      <button class="ic" id="full" data-full></button>
     </div>
   </section>
 
@@ -115,7 +118,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
 
   const $ = <T extends HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const show = (el: HTMLElement, v: boolean) => el.classList.toggle('off', !v);
-  const intro = $('.intro'), dock = $('.dock'), stamp = $('.stamp'), deck = $('.deck'), room = $('.room'), bar = $('.player'), toast = $('.toast'), tip = $('.tip'), drop = $('.drop');
+  const intro = $('.intro'), dock = $('.dock'), stamp = $('.stamp'), deck = $('.deck'), room = $('.room'), bar = $('.player'), toast = $('.toast'), tip = $('.tip'), drop = $('.drop'), corner = $('#corner');
   const link = $<HTMLInputElement>('#link'), hint = $('#hint'), hourEl = $<HTMLInputElement>('#hour'), seek = $<HTMLInputElement>('#seek'), vol = $<HTMLInputElement>('#vol');
   let entered = false, watching = false, open: 'deck' | 'room' | null = null, seeking = false, idle = 0;
   const paint = (r: HTMLInputElement) => r.style.setProperty('--v', `${((+r.value - +r.min) / (+r.max - +r.min)) * 100}%`);
@@ -126,7 +129,9 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     bar.classList.toggle('beside', open === 'deck' && innerWidth > 720); bar.classList.toggle('empty', !tv.loaded);
     $('#deck2').textContent = tv.loaded ? 'Ganti video' : 'Pilih video';
     show(deck, entered && open === 'deck'); show(room, entered && open === 'room');
-    show(bar, entered && watching && !(innerWidth <= 720 && open) && idle < 3.2);
+    const asleep = entered && watching && idle >= 3.2;
+    show(bar, entered && watching && !(innerWidth <= 720 && open) && !asleep);
+    show(corner, !asleep); tv.setAsleep(asleep);
     $('#openDeck').setAttribute('aria-expanded', String(open === 'deck')); $('#openRoom').setAttribute('aria-expanded', String(open === 'room'));
   };
   const panel = (p: typeof open) => {
@@ -168,7 +173,17 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   $('#back').onclick = () => act.watch(false);
   $('#pp').onclick = () => tv.toggle(); $('#nx').onclick = () => tv.next(); $('#prev').onclick = () => tv.prev(); $('#mute').onclick = () => tv.toggleMute();
   $('#fill').onclick = () => tv.setFill(!tv.fill);
-  $('#full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {});
+  const toggleFull = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => message('Browser menolak layar penuh. Coba klik tombolnya sekali lagi.')); };
+  const syncFull = () => {
+    const on = !!document.fullscreenElement, t = on ? 'Keluar layar penuh' : 'Layar penuh';
+    root.querySelectorAll<HTMLElement>('[data-full]').forEach((b) => {
+      // iPhone tidak punya layar penuh untuk halaman web, jadi tombolnya tidak ditampilkan di sana.
+      b.hidden = !document.fullscreenEnabled; b.title = `${t} (F)`; b.setAttribute('aria-label', t);
+      b.innerHTML = (on ? I.unfull : I.full) + (b === corner ? `<span>${t}</span>` : '');
+    });
+  };
+  root.querySelectorAll<HTMLElement>('[data-full]').forEach((b) => { b.onclick = toggleFull; });
+  document.addEventListener('fullscreenchange', syncFull); syncFull();
   vol.oninput = () => { paint(vol); tv.setVolume(+vol.value); };
   hourEl.oninput = () => { paint(hourEl); act.set('hour', +hourEl.value); };
   seek.oninput = () => { seeking = true; paint(seek); $('#t0').textContent = mmss((+seek.value / 1000) * tv.duration); };
@@ -187,10 +202,11 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     if (!entered || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLInputElement;
     if (e.key === 'Escape') { if (open) { open = null; layout(); } else if (watching) act.watch(false); return; }
+    if (e.key.toLowerCase() === 'f' && el.tagName !== 'INPUT' && document.fullscreenEnabled) { toggleFull(); wake(); return; }
     if (el.tagName === 'INPUT' || el.tagName === 'BUTTON') return;
     if (e.key === ' ') { e.preventDefault(); tv.toggle(); }
     else if (e.key === 'ArrowRight') tv.seek(tv.time + 10); else if (e.key === 'ArrowLeft') tv.seek(Math.max(0, tv.time - 10));
-    else if (e.key.toLowerCase() === 'm') tv.toggleMute(); else if (e.key.toLowerCase() === 'f') $('#full').click();
+    else if (e.key.toLowerCase() === 'm') tv.toggleMute();
     wake();
   });
   const wake = () => { const was = idle >= 3.2; idle = 0; if (was) layout(); };

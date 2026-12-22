@@ -40,6 +40,8 @@ export class Tv {
     this.holder.className = 'tv';
     this.frame.className = 'tv-frame';
     this.holder.append(this.frame);
+    // Klik saat bar tersembunyi mendarat di sini, bukan di iframe: perlakukan seperti klik di YouTube. Sentuhan cukup memunculkan bar.
+    this.holder.addEventListener('click', (e) => { if ((e as PointerEvent).pointerType !== 'touch') this.toggle(); });
     this.obj = new CSS3DObject(this.holder);
     this.obj.matrixAutoUpdate = false;
     this.scene.add(this.obj);
@@ -203,5 +205,7 @@ export class Tv {
     this.glow = damp(this.glow, this.on ? 1 : 0, 6, dt);
     this.css.render(this.scene, cam);
   }
+  /** Iframe menelan semua gerakan mouse. Saat bar tersembunyi iframe dibuat tembus, supaya gerakan di atas video memunculkan bar lagi. */
+  setAsleep(v: boolean) { this.holder.classList.toggle('asleep', v); }
   setInteractive(v: boolean) { this.holder.style.pointerEvents = v ? 'auto' : 'none'; }
 }

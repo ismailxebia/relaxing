@@ -176,7 +176,10 @@ export class Pipeline {
           vec4 B=A*.5+.25*(texture2D(tMap,vUv-d*.5)+texture2D(tMap,vUv+d*.5)); float b=L(B); o=(b<mn||b>mx)?A:B; }
         float l=dot(o.rgb,vec3(.2126,.7152,.0722));
         vec2 gp=floor(gl_FragCoord.xy/max(1.,uRes.y/1080.)); float ft=floor(uTime*24.); float gr=hash12(gp+fract(ft*.297)*311.)+hash12(gp*1.7+fract(ft*.154)*173.)-1.;
-        o.rgb+=(gr*.027*(1.-.55*l)+(hash12(gl_FragCoord.xy+uTime)-.5)/255.)*o.a; gl_FragColor=clamp(o,0.,1.); }`,
+        o.rgb+=(gr*.027*(1.-.55*l)+(hash12(gl_FragCoord.xy+uTime)-.5)/255.)*o.a; o=clamp(o,0.,1.);
+        /* Di atas video, pantulan adalah cahaya dengan alpha 0. Layar P3 (semua Mac baru) mengonversi warna dengan membagi alpha,
+           sehingga cahaya itu lenyap. Alpha harus selalu >= warna supaya nilainya sah; hasilnya seperti blend "screen". */
+        o.a=max(o.a,max(o.r,max(o.g,o.b))); gl_FragColor=o; }`,
       { tMap: { value: this.ldr.texture }, uRes: G.uRes, uTime: G.uTime });
     for (let i = 0; i < 7; i++) { this.down.push(rt()); this.up.push(rt()); }
   }

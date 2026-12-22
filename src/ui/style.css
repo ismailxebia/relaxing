@@ -87,7 +87,7 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: 0; bord
 .paste input:focus { outline: 2px solid var(--ember); outline-offset: -1px; }
 .hint { margin: 8px 0 0; font-size: .87rem; color: var(--cream-dim); min-height: 1.3em; }
 .hint.bad { color: #ffb08a; }
-.tapes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.tapes { display: grid; align-items: start; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
 .tape { text-align: left; display: block; }
 .tape .im { position: relative; display: block; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; background: #2a1a11; }
 .tape img { width: 100%; height: 100%; object-fit: cover; display: block; filter: sepia(.22) saturate(.95) brightness(.88); transition: filter .3s, transform .5s; }
@@ -139,19 +139,66 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: 0; bord
 .tip { position: fixed; left: 0; top: 0; padding: 5px 10px; background: var(--panel); border-radius: 7px; font-size: .87rem; pointer-events: none !important; white-space: nowrap; }
 .drop { position: absolute; inset: 14px; border: 2px dashed var(--ember); border-radius: 16px; display: grid; place-items: center; font-size: 1.3rem; font-weight: 560; background: rgb(20 11 7 / .5); }
 
-@media (max-width: 720px) {
-  .stamp { bottom: auto; top: var(--pad); width: 190px; }
-  .stamp::before { content: ''; position: absolute; inset: -46px -40px -40px -70px; z-index: -1; background: radial-gradient(closest-side, rgb(12 6 3 / .72), rgb(12 6 3 / .4) 55%, transparent); pointer-events: none; }
-.stamp output { font-size: 17px; }
-  .dock #rainBtn span, .dock #seat span, .corner span { display: none; }
-  .corner { right: auto; left: var(--pad); padding: 0; width: 44px; justify-content: center; }
-  .dock { right: var(--pad); gap: 6px; }
-  .dock .chip { padding: 0 .55rem; gap: .35rem; font-size: .88rem; justify-content: center; min-width: 44px; }
-  .dock #openDeck, .dock #openRoom { flex: 1 1 auto; }
-  .deck { top: auto; bottom: 0; left: 0; width: 100%; max-height: 72dvh; border-radius: 16px 16px 0 0; }
-  .room { left: 0; bottom: 0; width: 100%; border-radius: 16px 16px 0 0; max-height: 76dvh; }
-  .ctl .now, .ctl input, #prev, #full { display: none; }
-  .ctl .txt { padding: 0 9px; }
-  .ctl { justify-content: space-between; }
-}
+/* ---------- HP ----------
+   Kelas dipasang viewport.ts: .port = berdiri, .land = miring, .small = keduanya, .turned = diputar lewat CSS (iPhone layar penuh).
+   Prinsipnya ringkas: tiga tombol di kamar, dua saat menonton; sisanya di dalam panel. */
+body { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
+.touch { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.touch input[type=text] { font-size: 16px; user-select: text; -webkit-user-select: text; } /* di bawah 16px iPhone memperbesar halaman saat mengetik */
+.turned { position: fixed; left: 0; top: 0; width: var(--vw); height: var(--vh); transform-origin: 0 0; transform: translateX(var(--vh)) rotate(90deg);
+  --st: env(safe-area-inset-right, 0px); --sr: env(safe-area-inset-bottom, 0px); --sb: env(safe-area-inset-left, 0px); --sl: env(safe-area-inset-top, 0px); }
+.phone, .top, #dockFull, #full span { display: none; }
+.small { --pad: 14px; --l: max(var(--pad), var(--sl)); --r: max(var(--pad), var(--sr)); --t: max(var(--pad), var(--st)); --b: max(var(--pad), var(--sb)); }
+.small .intro { left: var(--l); right: var(--r); bottom: calc(var(--b) + 6px); }
+.small .toast { top: var(--t); }
+.small input[type=range] { height: 40px; }
+.small input[type=range]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8.5px; }
+.small input[type=range]::-moz-range-thumb { width: 20px; height: 20px; }
+
+.small .dock { left: 50%; bottom: var(--b); transform: translateX(-50%); gap: 0; padding: 4px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+.small .dock .chip { display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 92px; min-height: 52px; padding: 0; background: none; border: 0; border-radius: 14px; font-size: .8rem; }
+.small .dock .chip:active { background: var(--fill); }
+.small .dock .chip svg { width: 21px; height: 21px; }
+.small .dock #rainBtn, .small .dock #seat { display: none; }
+.small #dockFull { display: flex; }
+.small .top { position: absolute; display: flex; justify-content: space-between; left: var(--l); right: var(--r); top: var(--t); pointer-events: none; }
+.small .top .chip { pointer-events: auto; min-height: 42px; padding: 0 14px; border-radius: 21px; font-size: .9rem; }
+.small #topBack { padding-left: 9px; gap: .25rem; }
+.small #topDeck { margin-left: auto; }
+.small .stamp { top: calc(var(--t) + 10px); right: var(--r); bottom: auto; width: auto; pointer-events: none; }
+.small .stamp output { font-size: 16px; margin: 0; }
+.small .stamp input, .small .stamp div { display: none; }
+
+.small .player { left: var(--l); right: var(--r); bottom: var(--b); width: auto; transform: none; padding: 4px 6px; border-radius: 18px; }
+.small .player.off { transform: translateY(14px); }
+.small .ctl > * { display: none; }
+.small #pp, .small #full { display: inline-flex; align-items: center; justify-content: center; height: 46px; }
+.small #pp { width: 50px; } .small #pp svg { width: 24px; height: 24px; }
+.small #full { width: auto; padding: 0 12px; gap: 8px; font-size: .9rem; font-weight: 560; }
+.small #full span { display: inline; }
+.port .player { padding: 6px 8px; }
+.port .ctl .now { display: block; font-size: .9rem; padding: 0 4px; color: var(--cream-dim); }
+.port .seek { padding: 0 10px; }
+.land .player { display: flex; align-items: center; }
+/* Sentuhan yang meleset di sekitar bar jangan sampai jatuh ke iframe dan membuka saran video YouTube. */
+.small .player::before { content: ''; position: absolute; inset: -12px -14px -14px; z-index: -1; }
+.land .ctl { display: contents; }
+.land .seek { order: 1; flex: 1; } .land #full { order: 2; }
+
+.small .phone { display: grid; } .small .row.phone { display: flex; }
+.small .rows { display: flex; flex-direction: column; padding-bottom: max(12px, var(--sb)); }
+.small .rows .x { order: 2; } .small .room:not(.all) .x { display: none; }
+.small .more { order: 1; min-height: 44px; margin-top: 6px; border-radius: 10px; background: var(--fill); font-weight: 560; font-size: .92rem; place-items: center; }
+.small .room.all .more { order: 3; }
+.small .stack.phone { padding: 4px 0 8px; }
+.small .seg button { min-height: 38px; }
+.port .sheet:not(.player) { top: auto; bottom: 0; left: 0; width: 100%; border-radius: 20px 20px 0 0; border-width: 1px 0 0; }
+.port .sheet:not(.player).off { transform: translateY(40px); }
+.port .deck { max-height: 74%; } .port .room { max-height: 80%; }
+.port .sheet header { position: relative; padding-top: 20px; touch-action: none; }
+.port .sheet header::before { content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgb(244 230 203 / .3); }
+.port .deck .body { padding-bottom: max(18px, var(--sb)); }
+.land .sheet:not(.player) { top: 0; bottom: 0; left: 0; max-height: none; width: calc(min(372px, 56%) + var(--sl)); padding-left: var(--sl); border-radius: 0 18px 18px 0; border-width: 0 1px 0 0; }
+.land .sheet header { padding-top: 8px; }
+
 @media (prefers-reduced-motion: reduce) { .fade, .tape img { transition-duration: .01s; } }

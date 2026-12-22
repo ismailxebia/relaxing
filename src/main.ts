@@ -15,10 +15,10 @@ import { pending } from './world/textures';
 import { Tv } from './media/tv';
 import { Ambience } from './media/ambience';
 import { createUI, type Settings } from './ui/ui';
+import { measure, onView, touch, view as vp, viewWatching } from './ui/viewport';
 
 const stage = document.getElementById('stage')!;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const touch = matchMedia('(pointer: coarse)').matches;
 const dbg = import.meta.env.DEV ? new URLSearchParams(location.search) : new URLSearchParams();
 
 /* ---------- setelan ---------- */
@@ -94,7 +94,7 @@ document.fonts.load('60px VT323').catch(() => {}).finally(() => {
     c.clearRect(0, 0, 1024, 768); c.font = '58px VT323, monospace'; c.textBaseline = 'top';
     c.shadowColor = 'rgba(255,190,120,.9)'; c.shadowBlur = 14; c.fillStyle = '#ffe9c4';
     c.fillText('SIAP', 78, 66); c.textAlign = 'right'; c.fillText('CH 03', 946, 66);
-    c.textAlign = 'center'; c.fillText('KLIK UNTUK NONTON', 512, 640);
+    c.textAlign = 'center'; c.fillText(touch ? 'SENTUH UNTUK NONTON' : 'KLIK UNTUK NONTON', 512, 640);
   });
 });
 
@@ -107,7 +107,7 @@ stage.append(tv.css.domElement, renderer.domElement);
 let wasRain = settings.rain > 0.02, seat = false;
 let watching = false, entered = false, lampK = 0, fairyK = 0, hourTarget: number | null = null;
 const setWatching = (v: boolean) => {
-  watching = v; stage.classList.toggle('watching', v && tv.loaded); ui.setWatching(v);
+  watching = v; stage.classList.toggle('watching', v && tv.loaded); ui.setWatching(v); viewWatching(v);
   if (v && !tv.loaded) ui.openDeck();
 };
 const applyMonitor = () => { tv.mount(pc.setMonitor(settings.monitor)); pc.uniforms.uScan.value = settings.monitor === 'crt' ? 200 : 400; key.dirty = true; renderer.shadowMap.needsUpdate = true; probe.request(2); };
@@ -175,7 +175,9 @@ const probe = (() => {
 G.uProbe.value = new THREE.WebGLCubeRenderTarget(4).texture;
 
 /* ---------- kamera ---------- */
-const pose = { hero: { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 40 }, watch: { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 34 } };
+const pose = { hero: { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 40 }, watch: { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 34 },
+  /** Layar penuh di HP: gambar video memenuhi layar, bingkai monitor hanya mengintip di tepinya. */
+  cine: { p: new THREE.Vector3(), t: new THREE.Vector3() } };
 let W = 1, H = 1;
 const winPose = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 50 };
 function framePoses() {
@@ -192,9 +194,13 @@ function framePoses() {
   const d = Math.max(r.h / fillH / (2 * tan), r.w / fillW / (2 * tan * asp));
   pose.watch.p.copy(c).addScaledVector(n, d).add(new THREE.Vector3(0.012, 0.01, 0));
   pose.watch.t.copy(c).add(new THREE.Vector3(0, -r.h * 0.035, 0)); pose.watch.fov = fov;
+  // HP berdiri: layar dinaikkan sedikit supaya bar di bawah tidak menutupinya.
+  if (vp.port) { const up = 2 * d * tan * 0.07; pose.watch.p.y -= up; pose.watch.t.y -= up; }
+  const vh = Math.min(r.h, r.w * (tv.fill && r.kind === 'crt' ? 1 : 9 / 16));
+  pose.cine.t.copy(c); pose.cine.p.copy(c).addScaledVector(n, Math.max(vh / 0.985 / (2 * tan), r.w / 0.985 / (2 * tan * asp)));
 }
 function resize() {
-  W = innerWidth; H = innerHeight;
+  measure(); W = vp.w; H = vp.h;
   const dpr = Math.min(devicePixelRatio || 1, pipe.q.dpr, Math.sqrt((pipe.q.maxPx * pxK) / (W * H)));
   renderer.setPixelRatio(dpr); renderer.setSize(W, H); tv.css.setSize(W, H);
   camera.aspect = W / H;
@@ -208,7 +214,8 @@ function applyTier() {
   resize(); ui.tier(tier());
 }
 applyMonitor();
-addEventListener('resize', () => { tv.mount(pc.active); resize(); });
+const refit = () => { tv.mount(pc.active); resize(); ui.sync(); };
+addEventListener('resize', refit); onView(() => { measure(); if (vp.w !== W || vp.h !== H) refit(); });
 applyTier();
 (navigator as unknown as { getBattery?: () => Promise<{ charging: boolean; addEventListener(t: string, f: () => void): void }> }).getBattery?.().then((b) => {
   const f = () => { if (onBattery !== !b.charging) { onBattery = !b.charging; if (settings.quality === 'auto') applyTier(); } };
@@ -216,7 +223,8 @@ applyTier();
 }).catch(() => {});
 
 const ptr = { x: 0, y: 0 }, view = { x: 0, y: 0 }, look = { yaw: 0, pitch: 0, ty: 0, tp: 0 };
-let watchK = 0, introK = 1, deckK = 0, seatK = 0, zoom = 0, zoomT = 0;
+let watchK = 0, introK = 1, deckK = 0, seatK = 0, cineK = 0, zoom = 0, zoomT = 0;
+const wp = new THREE.Vector3(), wt = new THREE.Vector3();
 const cp = new THREE.Vector3(), ct = new THREE.Vector3(), dir = new THREE.Vector3(), right = new THREE.Vector3();
 function updateCamera(dt: number, t: number) {
   const k = reduced ? 30 : 2.6;
@@ -224,14 +232,16 @@ function updateCamera(dt: number, t: number) {
   look.yaw = damp(look.yaw, look.ty, 6, dt); look.pitch = damp(look.pitch, look.tp, 6, dt);
   if (!drag.on) { look.ty = damp(look.ty, 0, watching ? 4 : 0.12, dt); look.tp = damp(look.tp, 0, watching ? 4 : 0.12, dt); }
   view.x = damp(view.x, reduced ? 0 : ptr.x, 2.4, dt); view.y = damp(view.y, reduced ? 0 : ptr.y, 2.4, dt);
-  deckK = damp(deckK, ui.deckOpen() && W > 720 ? 1 : 0, reduced ? 30 : 4, dt);
+  deckK = damp(deckK, ui.deckOpen() && !vp.port ? 1 : 0, reduced ? 30 : 4, dt);
   const e = watchK * watchK * (3 - 2 * watchK);
   cp.copy(pose.hero.p); ct.copy(pose.hero.t);
   dir.subVectors(ct, cp); cp.addScaledVector(dir, zoom * 0.5 - introK * 0.07);
   const sk = seatK * seatK * (3 - 2 * seatK); cp.lerp(winPose.p, sk); ct.lerp(winPose.t, sk);
-  cp.lerp(pose.watch.p, e); ct.lerp(pose.watch.t, e);
+  // HP miring selalu sedekat ini; HP berdiri lewat tombol layar penuh.
+  cineK = damp(cineK, touch && (vp.land || (vp.full && vp.turned)) && !ui.deckOpen() ? 1 : 0, reduced ? 30 : 4, dt);
+  cp.lerp(wp.lerpVectors(pose.watch.p, pose.cine.p, cineK), e); ct.lerp(wt.lerpVectors(pose.watch.t, pose.cine.t, cineK), e);
   dir.subVectors(ct, cp); const L = dir.length(); dir.normalize(); right.crossVectors(dir, camera.up).normalize();
-  const par = lerp(0.075, 0.012, e), br = reduced ? 0 : lerp(0.0045, 0.0008, e);
+  const par = lerp(0.075, lerp(0.012, 0.002, cineK), e), br = reduced ? 0 : lerp(0.0045, 0.0008, e);
   cp.addScaledVector(right, view.x * par + Math.sin(t * 0.37) * br); cp.y += -view.y * par * 0.6 + Math.sin(t * 0.52 + 1) * br;
   // Panel terbuka: geser kamera supaya layar pindah ke ruang kosong di sebelahnya.
   if (deckK > 0.001) {
@@ -282,12 +292,17 @@ cv.addEventListener('pointermove', (e) => {
 });
 cv.addEventListener('pointerleave', () => ui.tip('', 0, 0));
 cv.addEventListener('pointerup', (e) => {
-  const click = drag.moved < 6; drag.on = false; if (!entered || !click) return;
+  const click = drag.moved < (touch ? 12 : 6); drag.on = false; if (!entered || !click) return;
+  if (touch && ui.closePanels()) return;
   ui.tip('', 0, 0); const h = pick(e);
   if (h) h.act(); else ui.closePanels();
 });
 // Saat menonton, kanvas tidak menangkap klik supaya iframe bisa diklik; klik di luar layar = mundur.
-tv.css.domElement.addEventListener('click', (e) => { if (watching && !(e.target as HTMLElement).closest('.tv')) setWatching(false); });
+tv.css.domElement.addEventListener('click', (e) => {
+  // Di HP sentuhan di luar layar terlalu sering tidak sengaja; keluar cukup lewat tombol atau gestur kembali.
+  if (touch) { ui.closePanels(); return; }
+  if (watching && !(e.target as HTMLElement).closest('.tv')) setWatching(false);
+});
 cv.addEventListener('wheel', (e) => { zoomT = clamp(zoomT - e.deltaY * 0.0012, -0.25, 1); }, { passive: true });
 
 /* ---------- muat aset ---------- */

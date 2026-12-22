@@ -14,6 +14,7 @@ npm run build    # hasil di dist/
 - **Hujan**: tombol Hujan di bawah, derasnya diatur di Atur kamar. **Ke jendela** memindahkan kursi ke dekat kaca.
 - **Klik benda**: monitor (nonton dari dekat), lampu, kisi jendela, jam weker (majukan waktu), boombox (suara kamar), tombol power.
 - **Saat menonton**: spasi = putar/jeda, panah = maju/mundur 10 detik, M = bisukan, F = layar penuh, Esc = mundur. Tombol **Layar penuh** juga selalu ada di pojok kanan atas.
+- **Di HP**: tiga tombol di kamar (Putar video, Atur kamar, Layar penuh) dan dua saat menonton (putar/jeda, Layar penuh); semuanya hilang sendiri dan muncul lagi dengan satu sentuhan. Layar penuh memutar video jadi miring. Tombol atau gestur kembali mundur satu langkah di dalam kamar. Di iPhone, bar Safari hanya hilang bila situsnya dibuka lewat **Bagikan > Tambah ke Layar Utama**.
 
 ## Peta kode
 

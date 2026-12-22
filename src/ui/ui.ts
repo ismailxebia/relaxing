@@ -4,6 +4,7 @@ import './style.css';
 import type { Tv } from '../media/tv';
 import { parseLink, thumb } from '../media/youtube';
 import type { MonitorKind } from '../world/computer';
+import { onView, setFull, touch, view } from './viewport';
 
 export interface Settings {
   monitor: MonitorKind; lamp: boolean; fairy: boolean; blind: number; wind: number; ambience: number;
@@ -39,6 +40,7 @@ const I = {
   win: '<svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="15" rx="1"/><path d="M5 11h14M12 3.5V18.5M3.5 21h17"/></svg>',
   fit: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9.5L5.7 12 8 14.5M16 9.5l2.3 2.5-2.3 2.5"/></svg>',
   full: '<svg viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
   unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
 };
 const TIMES: [string, number][] = [['Sore', 16.4], ['Senja', 17.4], ['Magrib', 18.15], ['Malam', 20.5]];
@@ -61,6 +63,12 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     <button class="chip" id="openRoom" aria-expanded="false">${I.room}Atur kamar</button>
     <button class="chip" id="rainBtn" aria-pressed="false">${I.rain}<span>Hujan</span></button>
     <button class="chip" id="seat" aria-pressed="false">${I.win}<span>Ke jendela</span></button>
+    <button class="chip" id="dockFull" data-full></button>
+  </nav>
+
+  <nav class="top fade off">
+    <button class="chip" id="topBack">${I.back}<span></span></button>
+    <button class="chip" id="topDeck"></button>
   </nav>
 
   <div class="stamp fade off">
@@ -83,16 +91,19 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   <section class="sheet room fade off" aria-label="Atur kamar">
     <header><h2>Atur kamar</h2><button class="ic" data-close aria-label="Tutup">${I.close}</button></header>
     <div class="rows">
+      <div class="stack phone"><span>Waktu</span><div class="seg">${TIMES.map(([n, h]) => `<button data-h="${h}">${n}</button>`).join('')}</div></div>
       <div class="row"><span>Monitor</span><div class="seg" data-seg="monitor"><button data-v="crt">CRT</button><button data-v="wide">Lebar</button></div></div>
-      <div class="row"><span id="l1">Lampu meja</span><button class="sw" role="switch" aria-labelledby="l1" data-sw="lamp"></button></div>
-      <div class="row"><span id="l2">Lampu hias</span><button class="sw" role="switch" aria-labelledby="l2" data-sw="fairy"></button></div>
+      <div class="row x"><span id="l1">Lampu meja</span><button class="sw" role="switch" aria-labelledby="l1" data-sw="lamp"></button></div>
+      <div class="row x"><span id="l2">Lampu hias</span><button class="sw" role="switch" aria-labelledby="l2" data-sw="fairy"></button></div>
       <label class="row"><span>Hujan</span><input type="range" min="0" max="1" step=".01" data-r="rain" /></label>
-      <div class="row"><span id="l4">Angkat kisi jendela</span><button class="sw" role="switch" aria-labelledby="l4" data-sw="lift"></button></div>
-      <label class="row"><span>Bukaan kisi</span><input type="range" min="0" max="1" step=".01" data-r="blind" /></label>
-      <label class="row"><span>Angin</span><input type="range" min="0" max="1" step=".01" data-r="wind" /></label>
-      <label class="row"><span>Suara kamar</span><input type="range" min="0" max="1" step=".01" data-r="ambience" /></label>
-      <div class="row"><span id="l3">Matahari ikut turun</span><button class="sw" role="switch" aria-labelledby="l3" data-sw="flow"></button></div>
-      <div class="stack"><span>Kualitas <small id="tier"></small></span><div class="seg" data-seg="quality"><button data-v="auto">Otomatis</button><button data-v="hemat">Hemat</button><button data-v="sedang">Sedang</button><button data-v="tinggi">Tinggi</button></div></div>
+      <div class="row phone"><span id="l5">Duduk dekat jendela</span><button class="sw" role="switch" aria-labelledby="l5" id="seat2" aria-checked="false"></button></div>
+      <button class="more phone" id="more" aria-expanded="false">Pengaturan lain</button>
+      <div class="row x"><span id="l4">Angkat kisi jendela</span><button class="sw" role="switch" aria-labelledby="l4" data-sw="lift"></button></div>
+      <label class="row x"><span>Bukaan kisi</span><input type="range" min="0" max="1" step=".01" data-r="blind" /></label>
+      <label class="row x"><span>Angin</span><input type="range" min="0" max="1" step=".01" data-r="wind" /></label>
+      <label class="row x"><span>Suara kamar</span><input type="range" min="0" max="1" step=".01" data-r="ambience" /></label>
+      <div class="row x"><span id="l3">Matahari ikut turun</span><button class="sw" role="switch" aria-labelledby="l3" data-sw="flow"></button></div>
+      <div class="stack x"><span>Kualitas <small id="tier"></small></span><div class="seg" data-seg="quality"><button data-v="auto">Otomatis</button><button data-v="hemat">Hemat</button><button data-v="sedang">Sedang</button><button data-v="tinggi">Tinggi</button></div></div>
     </div>
   </section>
 
@@ -107,7 +118,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
       <span class="now" id="now"></span>
       <button class="ic" id="fill" aria-label="Penuhi layar CRT" title="Penuhi layar CRT">${I.fit}</button>
       <button class="ic txt" id="deck2">Ganti video</button>
-      <button class="ic txt" id="back">Mundur</button>
+      <button class="ic txt" id="back">Kembali</button>
       <button class="ic" id="full" data-full></button>
     </div>
   </section>
@@ -118,23 +129,39 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
 
   const $ = <T extends HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const show = (el: HTMLElement, v: boolean) => el.classList.toggle('off', !v);
-  const intro = $('.intro'), dock = $('.dock'), stamp = $('.stamp'), deck = $('.deck'), room = $('.room'), bar = $('.player'), toast = $('.toast'), tip = $('.tip'), drop = $('.drop'), corner = $('#corner');
+  const intro = $('.intro'), dock = $('.dock'), stamp = $('.stamp'), deck = $('.deck'), room = $('.room'), bar = $('.player'), toast = $('.toast'), tip = $('.tip'), drop = $('.drop'), corner = $('#corner'), top = $('.top');
   const link = $<HTMLInputElement>('#link'), hint = $('#hint'), hourEl = $<HTMLInputElement>('#hour'), seek = $<HTMLInputElement>('#seek'), vol = $<HTMLInputElement>('#vol');
-  let entered = false, watching = false, open: 'deck' | 'room' | null = null, seeking = false, idle = 0;
+  let entered = false, watching = false, seated = false, refull = false, open: 'deck' | 'room' | null = null, seeking = false, idle = 0;
   const paint = (r: HTMLInputElement) => r.style.setProperty('--v', `${((+r.value - +r.min) / (+r.max - +r.min)) * 100}%`);
 
   const layout = () => {
     show(intro, !entered);
-    show(dock, entered && !watching); show(stamp, entered && !watching && !(innerWidth <= 720 && open));
-    bar.classList.toggle('beside', open === 'deck' && innerWidth > 720); bar.classList.toggle('empty', !tv.loaded);
+    const small = view.port || view.land, covered = small && !!open;
+    // Yang mengganggu disembunyikan: saat menonton, dan di HP juga saat kamar dibuka layar penuh. Satu sentuhan memunculkannya lagi.
+    const asleep = entered && !open && idle >= 3.2 && (watching || (touch && view.full));
+    show(dock, entered && !watching && !covered && !asleep); show(stamp, entered && !watching && !covered && !asleep);
+    show(top, entered && small && !open && !asleep && (watching || seated));
+    top.querySelector('span')!.textContent = watching ? 'Kembali' : 'Ke meja'; $('#topDeck').hidden = !watching; $('#topDeck').textContent = tv.loaded ? 'Ganti video' : 'Pilih video';
+    bar.classList.toggle('beside', open === 'deck' && !small); bar.classList.toggle('empty', !tv.loaded);
     $('#deck2').textContent = tv.loaded ? 'Ganti video' : 'Pilih video';
     show(deck, entered && open === 'deck'); show(room, entered && open === 'room');
-    const asleep = entered && watching && idle >= 3.2;
-    show(bar, entered && watching && !(innerWidth <= 720 && open) && !asleep);
-    show(corner, !asleep); tv.setAsleep(asleep);
+    show(bar, entered && watching && !covered && !asleep && !(small && !tv.loaded));
+    show(corner, !small && !asleep); tv.setAsleep(asleep && watching);
     $('#openDeck').setAttribute('aria-expanded', String(open === 'deck')); $('#openRoom').setAttribute('aria-expanded', String(open === 'room'));
+    trail();
   };
+  /** Tombol atau gestur kembali di HP mundur satu langkah di dalam kamar, bukan keluar dari situs. */
+  let pushed = false, skip = false;
+  const stepBack = () => { if (open) { open = null; layout(); } else if (watching) act.watch(false); else if (seated) act.seat(); };
+  const trail = () => {
+    if (!touch || skip) return;
+    const inside = entered && (!!open || watching || seated);
+    if (inside && !pushed) { pushed = true; history.pushState({ cozy: 1 }, ''); } else if (!inside && pushed) { pushed = false; skip = true; history.back(); }
+  };
+  addEventListener('popstate', () => { if (skip) skip = false; else if (pushed) { pushed = false; stepBack(); } trail(); });
   const panel = (p: typeof open) => {
+    // Mengetik link dalam posisi miring menyiksa: keluar dulu dari layar penuh, lalu kembali setelah video dipilih.
+    if (p === 'deck' && open !== 'deck' && touch && view.full && view.land) { refull = true; void setFull(false); }
     open = open === p ? null : p; layout();
     if (open === 'deck') { say(''); if (matchMedia('(hover:hover)').matches) setTimeout(() => link.focus(), 60); }
   };
@@ -152,7 +179,8 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     }
     link.value = ''; start(m); return true;
   };
-  const start = (m: Parameters<Tv['add']>[0]) => { void tv.add(m, true); open = null; act.watch(true); layout(); };
+  const start = (m: Parameters<Tv['add']>[0]) => { void tv.add(m, true); open = null; act.watch(true); layout(); again(); };
+  const again = () => { if (refull) { refull = false; void setFull(true).catch(() => {}); } };
 
   $('.paste').addEventListener('submit', (e) => { e.preventDefault(); submit(link.value, true); });
   root.addEventListener('click', (e) => {
@@ -161,7 +189,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     else if (t.dataset.h) act.hour(+t.dataset.h);
     else if (t.dataset.close !== undefined) { open = null; layout(); }
     else if (t.dataset.sw) { const k = t.dataset.sw as 'lamp' | 'fairy' | 'flow' | 'lift'; act.set(k, !s[k]); }
-    else if (t.dataset.go) { open = null; void tv.play(+t.dataset.go); act.watch(true); layout(); }
+    else if (t.dataset.go) { open = null; void tv.play(+t.dataset.go); act.watch(true); layout(); again(); }
     else if (t.dataset.rm) tv.remove(+t.dataset.rm);
     else if (t.dataset.v) { const k = t.parentElement!.dataset.seg as 'monitor'; act.set(k, t.dataset.v as MonitorKind); }
   });
@@ -169,21 +197,35 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   $('#enter').onclick = () => { entered = true; layout(); act.enter(); };
   $('#openDeck').onclick = () => panel('deck'); $('#openRoom').onclick = () => panel('room'); $('#deck2').onclick = () => panel('deck');
   $('#rainBtn').onclick = () => { act.set('rain', s.rain > 0.02 ? 0 : 0.7); sync(); };
-  $('#seat').onclick = () => act.seat();
-  $('#back').onclick = () => act.watch(false);
+  $('#seat').onclick = $('#seat2').onclick = () => act.seat();
+  $('#back').onclick = () => act.watch(false); $('#topBack').onclick = stepBack; $('#topDeck').onclick = () => panel('deck');
+  $('#more').onclick = () => { const v = room.classList.toggle('all'); $('#more').setAttribute('aria-expanded', String(v)); $('#more').textContent = v ? 'Lebih ringkas' : 'Pengaturan lain'; };
+  // Panel di HP berdiri bisa ditarik turun untuk menutup.
+  root.querySelectorAll<HTMLElement>('.sheet header').forEach((hd) => {
+    const sh = hd.parentElement!; let y0 = -1, dy = 0;
+    hd.addEventListener('pointerdown', (e) => { if (!view.port || (e.target as HTMLElement).closest('button')) return; y0 = e.clientY; dy = 0; hd.setPointerCapture(e.pointerId); sh.style.transition = 'none'; });
+    hd.addEventListener('pointermove', (e) => { if (y0 >= 0) { dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; } });
+    const end = () => { if (y0 < 0) return; y0 = -1; sh.style.transition = sh.style.transform = ''; if (dy > 70) { open = null; layout(); } };
+    hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
+  });
   $('#pp').onclick = () => tv.toggle(); $('#nx').onclick = () => tv.next(); $('#prev').onclick = () => tv.prev(); $('#mute').onclick = () => tv.toggleMute();
   $('#fill').onclick = () => tv.setFill(!tv.fill);
-  const toggleFull = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => message('Browser menolak layar penuh. Coba klik tombolnya sekali lagi.')); };
+  const toggleFull = () => { setFull(!view.full).catch(() => message('Browser menolak layar penuh. Coba sekali lagi.')); };
+  let wasFull = false;
   const syncFull = () => {
-    const on = !!document.fullscreenElement, t = on ? 'Keluar layar penuh' : 'Layar penuh';
+    const on = view.full, t = on ? 'Keluar layar penuh' : 'Layar penuh';
     root.querySelectorAll<HTMLElement>('[data-full]').forEach((b) => {
-      // iPhone tidak punya layar penuh untuk halaman web, jadi tombolnya tidak ditampilkan di sana.
-      b.hidden = !document.fullscreenEnabled; b.title = `${t} (F)`; b.setAttribute('aria-label', t);
-      b.innerHTML = (on ? I.unfull : I.full) + (b === corner ? `<span>${t}</span>` : '');
+      b.hidden = !view.canFull; b.title = `${t} (F)`; b.setAttribute('aria-label', t);
+      b.innerHTML = `${on ? I.unfull : I.full}<span>${on && b !== corner ? 'Kecilkan' : t}</span>`;
     });
+    if (on !== wasFull) { wasFull = on; idle = on && touch ? 1.6 : 0;
+      // Di iPhone bar Safari hanya hilang bila dibuka dari layar utama. Cukup diberi tahu sekali.
+      if (on && !view.native && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) try { if (!localStorage.getItem('cozywatch.tip')) { localStorage.setItem('cozywatch.tip', '1'); message('Biar bar Safari ikut hilang: Bagikan, lalu Tambah ke Layar Utama.'); } } catch { /* abaikan */ }
+    }
+    layout();
   };
   root.querySelectorAll<HTMLElement>('[data-full]').forEach((b) => { b.onclick = toggleFull; });
-  document.addEventListener('fullscreenchange', syncFull); syncFull();
+  onView(syncFull);
   vol.oninput = () => { paint(vol); tv.setVolume(+vol.value); };
   hourEl.oninput = () => { paint(hourEl); act.set('hour', +hourEl.value); };
   seek.oninput = () => { seeking = true; paint(seek); $('#t0').textContent = mmss((+seek.value / 1000) * tv.duration); };
@@ -202,7 +244,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     if (!entered || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLInputElement;
     if (e.key === 'Escape') { if (open) { open = null; layout(); } else if (watching) act.watch(false); return; }
-    if (e.key.toLowerCase() === 'f' && el.tagName !== 'INPUT' && document.fullscreenEnabled) { toggleFull(); wake(); return; }
+    if (e.key.toLowerCase() === 'f' && el.tagName !== 'INPUT' && view.canFull) { toggleFull(); wake(); return; }
     if (el.tagName === 'INPUT' || el.tagName === 'BUTTON') return;
     if (e.key === ' ') { e.preventDefault(); tv.toggle(); }
     else if (e.key === 'ArrowRight') tv.seek(tv.time + 10); else if (e.key === 'ArrowLeft') tv.seek(Math.max(0, tv.time - 10));
@@ -237,24 +279,28 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
       if (document.activeElement !== hourEl) hourEl.value = String(s.hour); paint(hourEl);
       root.querySelectorAll<HTMLElement>('[data-h]').forEach((b) => b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.h! - s.hour) < 0.25)));
     }
-    if (watching) {
-      const before = idle; idle = tv.playing && !open && !bar.matches(':hover, :focus-within') ? idle + dt : 0;
+    if (watching || (touch && view.full)) {
+      // Di layar sentuh :hover dan fokus menempel setelah tombol disentuh, jadi hanya geseran posisi yang menahan bar.
+      const before = idle, hold = touch ? seeking : bar.matches(':hover, :focus-within'); idle = (tv.playing || !watching) && !open && !hold ? idle + dt : 0;
       if (before < 3.2 && idle >= 3.2) layout();
+    }
+    if (watching) {
       const live = tv.isLive, d = live ? 0 : tv.duration, t = tv.time;
       if (!seeking) { seek.value = String(d ? (t / d) * 1000 : 0); paint(seek); $('#t0').textContent = live ? '' : mmss(t); $('#t1').textContent = d ? mmss(d) : live ? 'Siaran langsung' : ''; seek.hidden = live; }
     }
   };
-  sync(); syncTv();
+  sync(); syncTv(); syncFull();
   return {
     sync, syncTv, tick, message,
     progress(p: number) { $('#enter').textContent = `Menyiapkan kamar… ${Math.round(p * 100)}%`; },
     ready() { const b = $<HTMLButtonElement>('#enter'); b.disabled = false; b.textContent = 'Masuk'; },
     tier(t: string) { $('#tier').textContent = s.quality === 'auto' ? `sekarang ${t}` : ''; document.body.classList.toggle('lite', t === 'hemat'); },
-    setSeat(v: boolean) { const b = $('#seat'); b.setAttribute('aria-pressed', String(v)); b.querySelector('span')!.textContent = v ? 'Ke meja' : 'Ke jendela'; },
+    setSeat(v: boolean) { seated = v; $('#seat2').setAttribute('aria-checked', String(v)); const b = $('#seat'); b.setAttribute('aria-pressed', String(v)); b.querySelector('span')!.textContent = v ? 'Ke meja' : 'Ke jendela'; },
     setWatching(v: boolean) { watching = v; idle = 0; if (v && open === 'room') open = null; layout(); },
     deckOpen: () => open === 'deck',
     openDeck() { if (open !== 'deck') panel('deck'); },
-    closePanels() { if (open) { open = null; layout(); } },
+    /** true bila memang ada panel yang ditutup */
+    closePanels() { const was = !!open; if (was) open = null; layout(); return was; },
     tip(text: string, x: number, y: number) { show(tip, !!text); if (text) { tip.textContent = text; tip.style.transform = `translate(${Math.min(x + 14, innerWidth - 190)}px,${y + 16}px)`; } },
   };
 }

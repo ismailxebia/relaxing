@@ -7,16 +7,18 @@ import { parseLink, thumb } from '../media/youtube';
 import type { MonitorKind } from '../world/computer';
 import { onView, setFull, touch, view } from './viewport';
 
-export type MapName = 'kamar' | 'teras';
+export type MapName = 'kamar' | 'teras' | 'tenda';
 export interface Settings {
   map: MapName;
   monitor: MonitorKind; lamp: boolean; fairy: boolean; blind: number; wind: number; ambience: number;
   quality: 'auto' | 'hemat' | 'sedang' | 'tinggi'; flow: boolean; hour: number; /** jam di teras */ jam: number; rain: number; lift: boolean;
   /** Teras: derasnya hujan, geluduk, dan lampu gantung. */
   pour: number; thunder: boolean; bulbs: boolean;
+  /** Tenda: jam, bukaan pintu 0..1, api unggun, dan lampu tumblr. */
+  jamTenda: number; flap: number; fire: boolean; glow: boolean;
 }
 export interface Actions {
-  enter(): void; watch(v: boolean): void; seat(): void; set<K extends keyof Settings>(k: K, v: Settings[K]): void; hour(h: number): void;
+  enter(): void; watch(v: boolean): void; seat(): void; door(): void; set<K extends keyof Settings>(k: K, v: Settings[K]): void; hour(h: number): void;
 }
 
 /** Rak kaset bawaan. Semua sudah dicek boleh diputar di luar YouTube. */
@@ -41,14 +43,18 @@ const I = {
   win: '<svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="15" rx="1"/><path d="M5 11h14M12 3.5V18.5M3.5 21h17"/></svg>',
   fit: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9.5L5.7 12 8 14.5M16 9.5l2.3 2.5-2.3 2.5"/></svg>',
   full: '<svg viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg>',
+  tent: '<svg viewBox="0 0 24 24"><path d="M12 4L3.5 19.5h17zM12 4v0M12 9.5l-3.6 10M12 9.5l3.6 10"/></svg>',
   map: '<svg viewBox="0 0 24 24"><path d="M12 21s6.5-5.6 6.5-10.8a6.5 6.5 0 0 0-13 0C5.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.2" r="2.3"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
   unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
 };
-const TIMES: Record<MapName, [string, number][]> = { kamar: [['Sore', 16.4], ['Senja', 17.4], ['Magrib', 18.15], ['Malam', 20.5]], teras: [['Pagi', 7], ['Sore', 16.8], ['Senja', 18.4], ['Malam', 20.5]] };
+const TIMES: Record<MapName, [string, number][]> = { kamar: [['Sore', 16.4], ['Senja', 17.4], ['Magrib', 18.15], ['Malam', 20.5]], teras: [['Pagi', 7], ['Sore', 16.8], ['Senja', 18.4], ['Malam', 20.5]], tenda: [['Pagi', 6.5], ['Sore', 16.8], ['Senja', 17.8], ['Malam', 21]] };
 const times = (m: MapName) => TIMES[m].map(([n, h]) => `<button data-h="${h}">${n}</button>`).join('');
 /** Rentang jam yang bisa digeser di tiap tempat. */
-const SPAN: Record<MapName, [number, number]> = { kamar: [16, 22], teras: [5.5, 22] };
+const SPAN: Record<MapName, [number, number]> = { kamar: [16, 22], teras: [5.5, 22], tenda: [5.5, 22] };
+/** Setelan jam milik tiap tempat. */
+const JAM = { kamar: 'hour', teras: 'jam', tenda: 'jamTenda' } as const;
+const URUT: MapName[] = ['kamar', 'teras', 'tenda'];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mmss = (s: number) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? h + ':' + String(m).padStart(2, '0') : m}:${String(s % 60).padStart(2, '0')}`; };
@@ -56,7 +62,7 @@ const mmss = (s: number) => { s = Math.max(0, Math.floor(s)); const h = Math.flo
 export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   root.innerHTML = `
   <section class="intro fade">
-    <h1><span class="kamar">Tenang ya... waktu memang berjalan tapi tidak mengapa kamu berhenti sebentar</span><span class="teras">Berhenti sejenak, kamu hanya perlu pulang untuk menikmati setiap cerita</span></h1>
+    <h1><span class="kamar">Tenang ya... waktu memang berjalan tapi tidak mengapa kamu berhenti sebentar</span><span class="teras">Berhenti sejenak, kamu hanya perlu pulang untuk menikmati setiap cerita</span><span class="tenda">Rebahan dulu sebentar, biar danau dan api unggun yang menemani ceritamu</span></h1>
     <button class="solid" id="enter" disabled>Menyiapkan… 0%</button>
   </section>
 
@@ -64,10 +70,11 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
 
   <nav class="dock fade off">
     <button class="chip" id="openDeck" aria-expanded="false">${I.tape}Putar video</button>
-    <button class="chip" id="openRoom" aria-expanded="false">${I.room}<span class="kamar">Atur kamar</span><span class="teras">Atur teras</span></button>
+    <button class="chip" id="openRoom" aria-expanded="false">${I.room}<span class="kamar">Atur kamar</span><span class="teras">Atur teras</span><span class="tenda">Atur tenda</span></button>
     <button class="chip kamar" id="rainBtn" aria-pressed="false">${I.rain}<span>Hujan</span></button>
     <button class="chip kamar" id="seat" aria-pressed="false">${I.win}<span>Ke jendela</span></button>
-    <button class="chip" id="mapBtn">${I.map}<span class="kamar">Ke teras</span><span class="teras">Ke kamar</span></button>
+    <button class="chip tenda" id="flapBtn">${I.tent}<span></span></button>
+    <button class="chip" id="mapBtn">${I.map}<span></span></button>
     <button class="chip" id="dockFull" data-full></button>
   </nav>
 
@@ -81,6 +88,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
     <input type="range" id="hour" min="16" max="22" step="0.01" aria-label="Jam" />
     <div class="kamar">${times('kamar')}</div>
     <div class="teras">${times('teras')}</div>
+    <div class="tenda">${times('tenda')}</div>
   </div>
 
   <section class="sheet deck fade off" aria-label="Putar video">
@@ -95,13 +103,16 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   </section>
 
   <section class="sheet room fade off" aria-label="Atur kamar">
-    <header><h2 class="kamar">Atur kamar</h2><h2 class="teras">Atur teras</h2><button class="ic" data-close aria-label="Tutup">${I.close}</button></header>
+    <header><h2 class="kamar">Atur kamar</h2><h2 class="teras">Atur teras</h2><h2 class="tenda">Atur tenda</h2><button class="ic" data-close aria-label="Tutup">${I.close}</button></header>
     <div class="rows">
-      <div class="row"><span>Tempat</span><div class="seg" data-seg="map"><button data-v="kamar">Kamar senja</button><button data-v="teras">Teras hujan</button></div></div>
+      <div class="row"><span>Tempat</span><div class="seg" data-seg="map"><button data-v="kamar">Kamar</button><button data-v="teras">Teras</button><button data-v="tenda">Tenda</button></div></div>
       <label class="row teras"><span>Hujan</span><input type="range" min="0.1" max="1" step=".01" data-r="pour" /></label>
       <div class="row teras"><span id="t1l">Geluduk</span><button class="sw" role="switch" aria-labelledby="t1l" data-sw="thunder"></button></div>
       <div class="row teras"><span id="t2l">Lampu gantung</span><button class="sw" role="switch" aria-labelledby="t2l" data-sw="bulbs"></button></div>
-      <div class="stack phone"><span>Waktu</span><div class="seg kamar">${times('kamar')}</div><div class="seg teras">${times('teras')}</div></div>
+      <label class="row tenda"><span>Bukaan pintu</span><input type="range" min="0" max="1" step=".01" data-r="flap" /></label>
+      <div class="row tenda"><span id="d1l">Lampu tumblr</span><button class="sw" role="switch" aria-labelledby="d1l" data-sw="glow"></button></div>
+      <div class="row tenda"><span id="d2l">Api unggun</span><button class="sw" role="switch" aria-labelledby="d2l" data-sw="fire"></button></div>
+      <div class="stack phone"><span>Waktu</span><div class="seg kamar">${times('kamar')}</div><div class="seg teras">${times('teras')}</div><div class="seg tenda">${times('tenda')}</div></div>
       <div class="row kamar"><span>Monitor</span><div class="seg" data-seg="monitor"><button data-v="crt">CRT</button><button data-v="wide">Lebar</button></div></div>
       <div class="row x kamar"><span id="l1">Lampu meja</span><button class="sw" role="switch" aria-labelledby="l1" data-sw="lamp"></button></div>
       <div class="row x kamar"><span id="l2">Lampu hias</span><button class="sw" role="switch" aria-labelledby="l2" data-sw="fairy"></button></div>
@@ -142,6 +153,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   const show = (el: HTMLElement, v: boolean) => el.classList.toggle('off', !v);
   const intro = $('.intro'), dock = $('.dock'), stamp = $('.stamp'), deck = $('.deck'), room = $('.room'), bar = $('.player'), toast = $('.toast'), tip = $('.tip'), drop = $('.drop'), corner = $('#corner'), top = $('.top'), cover = $('.cover');
   const link = $<HTMLInputElement>('#link'), hint = $('#hint'), hourEl = $<HTMLInputElement>('#hour'), seek = $<HTMLInputElement>('#seek'), vol = $<HTMLInputElement>('#vol');
+  const lanjut = (): MapName => { return URUT[(URUT.indexOf(s.map) + 1) % URUT.length]; };
   let entered = false, watching = false, seated = false, refull = false, open: 'deck' | 'room' | null = null, seeking = false, idle = 0;
   const paint = (r: HTMLInputElement) => r.style.setProperty('--v', `${((+r.value - +r.min) / (+r.max - +r.min)) * 100}%`);
 
@@ -207,7 +219,8 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   root.querySelectorAll<HTMLInputElement>('[data-r]').forEach((r) => r.addEventListener('input', () => { paint(r); act.set(r.dataset.r as 'wind', +r.value); }));
   $('#enter').onclick = () => { entered = true; layout(); act.enter(); };
   $('#openDeck').onclick = () => panel('deck'); $('#openRoom').onclick = () => panel('room'); $('#deck2').onclick = () => panel('deck');
-  $('#mapBtn').onclick = () => act.set('map', s.map === 'kamar' ? 'teras' : 'kamar');
+  $('#mapBtn').onclick = () => act.set('map', lanjut());
+  $('#flapBtn').onclick = () => act.door();
   $('#rainBtn').onclick = () => { act.set('rain', s.rain > 0.02 ? 0 : 0.7); sync(); };
   $('#seat').onclick = $('#seat2').onclick = () => act.seat();
   $('#back').onclick = () => act.watch(false); $('#topBack').onclick = stepBack; $('#topDeck').onclick = () => panel('deck');
@@ -239,7 +252,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   root.querySelectorAll<HTMLElement>('[data-full]').forEach((b) => { b.onclick = toggleFull; });
   onView(syncFull);
   vol.oninput = () => { paint(vol); tv.setVolume(+vol.value); };
-  const jam = () => (s.map === 'teras' ? 'jam' : 'hour'); let lastStamp = '';
+  const jam = () => JAM[s.map]; let lastStamp = '';
   hourEl.oninput = () => { paint(hourEl); act.set(jam(), +hourEl.value); };
   seek.oninput = () => { seeking = true; paint(seek); $('#t0').textContent = mmss((+seek.value / 1000) * tv.duration); };
   seek.onchange = () => { tv.seek((+seek.value / 1000) * tv.duration); seeking = false; };
@@ -267,11 +280,13 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   const wake = () => { const was = idle >= 3.2; idle = 0; if (was) layout(); };
   addEventListener('pointermove', wake); addEventListener('pointerdown', wake);
 
+  const pintu = () => { $('#flapBtn').querySelector('span')!.textContent = s.flap > 0.03 ? 'Tutup pintu' : 'Buka pintu'; };
   const sync = () => {
     [hourEl.min, hourEl.max] = SPAN[s.map].map(String); lastStamp = '';
     root.querySelectorAll<HTMLElement>('[data-seg]').forEach((g) => { const v = s[g.dataset.seg as 'monitor']; g.querySelectorAll<HTMLElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); });
     root.querySelectorAll<HTMLElement>('[data-sw]').forEach((b) => b.setAttribute('aria-checked', String(s[b.dataset.sw as 'lamp'])));
     root.querySelectorAll<HTMLInputElement>('[data-r]').forEach((r) => { r.value = String(s[r.dataset.r as 'wind']); paint(r); });
+    $('#mapBtn').querySelector('span')!.textContent = `Ke ${lanjut()}`; pintu();
     show($('#fill'), s.monitor === 'crt'); $('#rainBtn').setAttribute('aria-pressed', String(s.rain > 0.02));
     layout();
   };
@@ -304,7 +319,7 @@ export function createUI(root: HTMLElement, tv: Tv, s: Settings, act: Actions) {
   };
   sync(); syncTv(); syncFull();
   return {
-    sync, syncTv, tick, message,
+    sync, syncTv, tick, message, pintu,
     progress(p: number) { const t = `Menyiapkan ${s.map}… ${Math.round(p * 100)}%`; if (entered) cover.querySelector('span')!.textContent = t; else $('#enter').textContent = t; },
     /** Layar gelap selama pindah tempat. */
     cover(v: boolean) { open = null; seated = false; if (v) cover.querySelector('span')!.textContent = ''; show(cover, v); layout(); },

@@ -139,7 +139,7 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: 0; bord
 .drop { position: absolute; inset: 14px; border: 2px dashed var(--ember); border-radius: 16px; display: grid; place-items: center; font-size: 1.3rem; font-weight: 560; background: rgb(20 11 7 / .5); }
 
 /* ---------- per map ---------- */
-body[data-map=teras] .kamar, body[data-map=kamar] .teras { display: none !important; }
+body:not([data-map=kamar]) .kamar, body:not([data-map=teras]) .teras, body:not([data-map=tenda]) .tenda { display: none !important; }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; background: #060505; color: var(--cream-dim); font-variant-numeric: tabular-nums; transition: opacity .45s ease, visibility .45s; }
 
 /* ---------- HP ----------
@@ -162,7 +162,7 @@ body { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px
 .small .dock .chip { display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 92px; min-height: 52px; padding: 0; background: none; border: 0; border-radius: 14px; font-size: .8rem; }
 .small .dock .chip:active { background: var(--fill); }
 .small .dock .chip svg { width: 21px; height: 21px; }
-.small .dock #rainBtn, .small .dock #seat, .small .dock #mapBtn { display: none; }
+.small .dock #rainBtn, .small .dock #seat, .small .dock #flapBtn, .small .dock #mapBtn { display: none; }
 .small #dockFull { display: flex; }
 .small .top { position: absolute; display: flex; justify-content: space-between; left: var(--l); right: var(--r); top: var(--t); pointer-events: none; }
 .small .top .chip { pointer-events: auto; min-height: 42px; padding: 0 14px; border-radius: 21px; font-size: .9rem; }

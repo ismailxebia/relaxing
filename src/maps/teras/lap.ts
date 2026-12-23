@@ -4,7 +4,8 @@ import type { ScreenRig } from '../../world/computer';
 import { canvasTex, rbox, roundRect } from '../../world/geo';
 import { DUNIA, HASH, LAMPS, U } from './light';
 import { bahan, TAMBAH } from './material';
-import type { Bagian } from './plants';
+import type { Bagian } from '../umum';
+import { GAMBAR, createLayar } from '../layar';
 import { cermin } from './terrace';
 
 /** Layar laptop 15 inci, meter. */
@@ -50,16 +51,8 @@ const BARIS = [
   ['fn', 'ctrl', 'opt', 'cmd:1.25', ':5.4', 'cmd:1.25', 'opt', '◂', '▾', '▸'],
 ];
 
-const LAYARF = /* glsl */ `${HASH}${DUNIA}
-uniform float uPower,uVideo,uStatic,uWatch,uScan; uniform sampler2D uOsd; uniform vec4 uLampu[${LAMPS}]; uniform vec3 uLampuWarna; varying vec2 vUv; varying vec3 vW,vN;
-/* layar idle: bukit berkabut saat matahari terbenam */
-vec3 hiasan(vec2 u){
-  float y=u.y; vec3 c=mix(vec3(1.,.46,.17),vec3(.55,.30,.27),smoothstep(.40,.60,y)); c=mix(c,vec3(.10,.19,.24),smoothstep(.55,.92,y));
-  float d=length((u-vec2(.63,.47))*vec2(1.78,1.)); c+=vec3(1.,.50,.18)*(smoothstep(.062,.057,d)*.9+exp(-d*7.)*.40);
-  for(int i=0;i<5;i++){ float k=float(i),h=.46-.085*k+.085*(fbm(vec2(u.x*(2.2+k*.7)+k*7.3,k))-.5)*(1.2+k*.25)*2.; float m=smoothstep(.003,-.003,y-h);
-    vec3 b=mix(vec3(.62,.30,.20),vec3(.018,.045,.052),(k+1.)/5.); b=mix(b,vec3(.80,.42,.24),smoothstep(.0,.16,h-y)*.30*(1.-k/5.)); c=mix(c,b,m); }
-  c+=vec3(1.,.5,.2)*.05*fbm(vec2(u.x*3.-uTime*.02,u.y*7.))*smoothstep(.55,.2,y); return c*c*1.15;
-}
+const LAYARF = /* glsl */ `${HASH}${DUNIA}${GAMBAR}
+uniform vec4 uLampu[${LAMPS}]; uniform vec3 uLampuWarna;
 /* yang dilihat kaca layar: langit-langit, lampu gantung, dan jendela rumah di belakang penonton */
 vec3 pantulan(vec3 P,vec3 R,float lod){
   vec3 c=dunia(P,R,lod);
@@ -70,12 +63,8 @@ vec3 pantulan(vec3 P,vec3 R,float lod){
   return c;
 }
 void main(){
-  vec2 uv=vUv,c=uv*2.-1.; vec3 N=normalize(vN),V=normalize(vW-cameraPosition);
-  vec3 img=vec3(0.); if(uVideo<.999){ img=hiasan(uv); vec4 o=texture2D(uOsd,uv); img=mix(img,vec3(1.08,.95,.80)*1.1,o.a); }
-  /* memuat: titik-titik yang bernapas */
-  vec2 q=(uv-.5)*vec2(1.7778,1.); float dt=0.; for(int i=0;i<3;i++){ float k=float(i); dt+=smoothstep(.0125,.0095,length(q-vec2((k-1.)*.045,0.)))*(.25+.75*pow(.5+.5*sin(uTime*4.-k*.9),2.)); }
-  img=mix(img,vec3(.010,.013,.016)+vec3(1.,.66,.34)*dt,uStatic);
-  float on=smoothstep(.1,.9,uPower); img*=on; float a=mix(1.,1.-on,uVideo); img*=1.-uVideo;
+  vec2 uv=vUv; vec3 N=normalize(vN),V=normalize(vW-cameraPosition);
+  vec4 img=gambar(uv);
   float F=.040+.96*pow(clamp(1.+dot(V,N),0.,1.),5.); vec3 R=reflect(V,N); 
   /* debu dan titik air kecil di kaca */
   vec2 gp=uv*vec2(64.,36.); vec2 gi=floor(gp),h=hash22(gi),f=fract(gp)-.5-(h-.5)*.6; float r=.08+.14*h.x*h.x,l=length(f)/r,bt=step(hash12(gi+3.3),.055*uHujan)*smoothstep(1.,.75,l)*smoothstep(1.,.2,uWatch*.55+.2);
@@ -83,7 +72,7 @@ void main(){
   vec3 rf=(min(pantulan(vW,R,.35),vec3(9.))*1.5+min(langit(R,4.),vec3(6.))*.45)*F;
   float smudge=smoothstep(.35,.8,fbm(uv*vec2(5.,3.)+4.)); rf+=uHangat*.0022*smudge*(1.-uv.x*.6);
   rf+=bt*(uHangat*.05*smoothstep(-.2,-.9,f.y/r)+langit(vec3(0.,.5,.8),2.)*.4);
-  gl_FragColor=vec4(img*1.25+rf+vec3(.0035,.0042,.005)*(1.-uVideo),a);
+  gl_FragColor=vec4(img.rgb*1.25+rf+vec3(.0035,.0042,.005)*(1.-uVideo),img.a);
 }`;
 
 export function createLap(tex: { wol: THREE.Texture; wolN: THREE.Texture }, props: Map<string, Bagian>, touch: boolean) {
@@ -135,26 +124,9 @@ export function createLap(tex: { wol: THREE.Texture; wolN: THREE.Texture }, prop
   const bezel = new THREE.Mesh(new THREE.ShapeGeometry(bz, 8), bahan({ warna: 0x040506, kasar: 0.12, frag: 'ao=.9;' })); bezel.position.z = -0.0006; lid.add(bezel);
   const cam = new THREE.Mesh(new THREE.CircleGeometry(0.0013, 16), bahan({ warna: 0x10181e, kasar: 0.05 })); cam.position.set(0, LH - 0.0042, -0.0003); lid.add(cam);
   const eng = new THREE.CylinderGeometry(0.0048, 0.0048, W * 0.78, 18); eng.rotateZ(Math.PI / 2); eng.translate(0, 0.0008, 0.0005); root.add(new THREE.Mesh(eng, hitam));
-  const uniforms = { uPower: { value: 0 }, uVideo: { value: 0 }, uStatic: { value: 0 }, uWatch: { value: 0 }, uScan: { value: 400 }, uOsd: { value: canvasTex(4, 4, (c) => c.clearRect(0, 0, 4, 4)) as THREE.Texture } };
-  const sg = new THREE.Shape(); roundRect(sg, -LAYAR.w / 2 - 0.0006, -LAYAR.h / 2 - 0.0006, LAYAR.w + 0.0012, LAYAR.h + 0.0012, 0.0036); const gg = new THREE.ShapeGeometry(sg, 8), gu = gg.attributes.uv; for (let i = 0; i < gu.count; i++) gu.setXY(i, gg.attributes.position.getX(i) / LAYAR.w + 0.5, gg.attributes.position.getY(i) / LAYAR.h + 0.5);
-  const glass = new THREE.Mesh(gg, new THREE.ShaderMaterial({
-    blending: THREE.NoBlending, uniforms: { ...U, ...uniforms }, fragmentShader: LAYARF,
-    vertexShader: 'varying vec2 vUv; varying vec3 vW,vN; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*w; }',
-  }));
-  glass.position.set(0, cy, -0.0004); lid.add(glass);
-  const anchor = new THREE.Object3D(); anchor.position.set(0, cy, -0.0009); lid.add(anchor);
+  const { glass, anchor, uniforms, osd } = createLayar(LAYAR.w, LAYAR.h, touch, LAYARF, U);
+  glass.position.set(0, cy, -0.0004); anchor.position.set(0, cy, -0.0009); lid.add(glass, anchor);
   const rig: ScreenRig = { kind: 'wide', root, glass, anchor, power: base, w: LAYAR.w, h: LAYAR.h, uCrt: 0 };
-
-  /** Jam dan ajakan di layar idle; digambar ulang tiap menit. */
-  let jam = '';
-  const osd = (h: number) => {
-    const d = new Date(), t = `${String(Math.floor(h)).padStart(2, '0')}.${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; if (t === jam) return; jam = t;
-    uniforms.uOsd.value.dispose(); uniforms.uOsd.value = canvasTex(1280, 720, (c) => {
-      c.clearRect(0, 0, 1280, 720); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = 'rgba(255,240,222,.96)'; c.font = '500 176px "Instrument Sans Variable", Helvetica, sans-serif'; c.fillText(t, 640, 262);
-      c.font = '500 40px "Instrument Sans Variable", Helvetica, sans-serif'; c.fillStyle = 'rgba(255,232,206,.9)'; c.fillText(d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }), 640, 334);
-      c.fillStyle = 'rgba(255,240,222,.92)'; c.font = '500 42px "Instrument Sans Variable", Helvetica, sans-serif'; c.fillText(touch ? 'Sentuh untuk nonton' : 'Klik untuk nonton', 640, 640);
-    });
-  };
 
   /* ---------- bangku dan cangkir ---------- */
   const add = (n: string, m: THREE.Material, x: number, y: number, z: number, s: number, ry = 0) => { const o = new THREE.Mesh(props.get(n)!.geo, m); o.position.set(x, y, z); o.scale.setScalar(s); o.rotation.y = ry; cermin(o); group.add(o); return o; };

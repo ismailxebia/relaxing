@@ -4,6 +4,7 @@ import { clamp } from '../core/globals';
 export class Ambience {
   private ctx: AudioContext | null = null; private noiseBuf!: AudioBuffer;
   private master!: GainNode; private wind!: GainNode; private windF!: BiquadFilterNode; private leaf!: GainNode; private cricket!: GainNode; private hum!: GainNode; private rain!: GainNode; private drum!: GainNode; private tok!: GainNode; private nextTok = 0;
+  private luar!: BiquadFilterNode; private api!: GainNode; private letup!: GainNode; private nextLetup = 0;
   volume = 0.55;
   started = false;
 
@@ -20,7 +21,9 @@ export class Ambience {
     }
     const noise = (rate: number) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = 6 - 4000 / c.sampleRate; s.playbackRate.value = rate; s.start(0, Math.random() * 4); return s; };
     const filt = (type: BiquadFilterType, f: number, q = 0.7) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
-    const gain = (v = 0) => { const g = c.createGain(); g.gain.value = v; g.connect(this.master); return g; };
+    // Semua suara luar lewat satu saringan: terbuka penuh, atau teredam saat pintu tenda ditutup.
+    this.luar = filt('lowpass', 20000, 0.3); this.luar.connect(this.master);
+    const gain = (v = 0) => { const g = c.createGain(); g.gain.value = v; g.connect(this.luar); return g; };
     this.wind = gain(); this.windF = filt('lowpass', 420, 0.9); noise(0.6).connect(this.windF).connect(filt('highpass', 70)).connect(this.wind);
     this.leaf = gain(); noise(1.25).connect(filt('highpass', 2300)).connect(filt('lowpass', 7800)).connect(this.leaf);
     this.hum = gain(); const o = c.createOscillator(); o.frequency.value = 100; o.type = 'triangle'; const og = c.createGain(); og.gain.value = 0.5; o.connect(og).connect(this.hum); noise(0.4).connect(filt('bandpass', 210, 2)).connect(this.hum); o.start();
@@ -28,6 +31,8 @@ export class Ambience {
     this.rain = gain(); noise(1).connect(filt('highpass', 850)).connect(filt('lowpass', 8200)).connect(this.rain);
     this.drum = gain(); noise(0.8).connect(filt('bandpass', 260, 0.5)).connect(this.drum);
     this.tok = gain(1);
+    // Api unggun: desau rendah dan letupan kayu.
+    this.api = gain(); noise(0.7).connect(filt('bandpass', 330, 0.6)).connect(this.api); noise(1.1).connect(filt('bandpass', 2600, 0.5)).connect(this.api); this.letup = gain(1);
     this.cricket = gain();
     for (const [f, rate, pan] of [[4350, 0.83, -0.6], [4720, 0.67, 0.5], [3980, 1.07, 0.1]] as const) {
       const osc = c.createOscillator(); osc.frequency.value = f; const am = c.createGain(); am.gain.value = 0;
@@ -47,6 +52,13 @@ export class Ambience {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((0.008 + Math.random() * 0.028) * (0.5 + rain * 0.5), t + 0.002); g.gain.exponentialRampToValueAtTime(1e-4, t + len);
     p.pan.value = -0.8 + Math.random() * 0.9;
     o.connect(g).connect(p).connect(this.tok); o.start(t); o.stop(t + len + 0.02);
+  }
+
+  /** Satu letupan kayu di api: bunyi kering yang sangat pendek, sesekali disusul rentetan kecil. */
+  private krek(t: number, k: number) {
+    const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), keras = Math.random() ** 3, len = 0.006 + 0.03 * keras + Math.random() * 0.008;
+    s.buffer = this.noiseBuf; s.playbackRate.value = 0.8 + Math.random() * 1.6; f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 3800 - keras * 600; f.Q.value = 0.8 + Math.random() * 1.5; p.pan.value = -0.25 + Math.random() * 0.2;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((0.10 + 0.85 * keras) * k, t + 0.0012); g.gain.exponentialRampToValueAtTime(1e-4, t + len); s.connect(f).connect(g).connect(p).connect(this.letup); s.start(t, Math.random() * 5); s.stop(t + len + 0.02);
   }
 
   /**
@@ -72,7 +84,7 @@ export class Ambience {
     }
   }
 
-  update(gust: number, night: number, screen: number, duck: number, rain = 0) {
+  update(gust: number, night: number, screen: number, duck: number, rain = 0, fire = 0, tutup = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p: AudioParam, v: number, k = 0.25) => p.setTargetAtTime(v, t, k);
     set(this.master.gain, this.volume * (1 - 0.62 * duck), 0.6);
@@ -82,6 +94,11 @@ export class Ambience {
     if (rain > 0.02 && this.ctx.state === 'running') {
       if (this.nextTok < t) this.nextTok = t + 0.02;
       for (let i = 0; i < 6 && this.nextTok < t + 0.1; i++) { this.drop(this.nextTok, rain); this.nextTok += (0.02 + Math.random() * 0.16) / (0.25 + rain); }
+    }
+    set(this.luar.frequency, 20000 * (0.045 ** tutup), 0.35); set(this.api.gain, fire * (0.10 + 0.05 * Math.sin(t * 1.7) * Math.sin(t * 0.63)), 0.3);
+    if (fire > 0.02 && this.ctx.state === 'running') {
+      if (this.nextLetup < t) this.nextLetup = t + 0.02;
+      for (let i = 0; i < 6 && this.nextLetup < t + 0.1; i++) { this.krek(this.nextLetup, fire * 0.5); this.nextLetup += Math.random() < 0.3 ? 0.012 + Math.random() * 0.05 : 0.05 + Math.random() ** 2 * 0.9; }
     }
     set(this.cricket.gain, night * night * 0.022 * (1 - rain), 1.5); set(this.hum.gain, screen * 0.006);
   }

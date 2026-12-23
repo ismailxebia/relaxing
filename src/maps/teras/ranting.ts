@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bahan } from './material';
-import type { Bagian } from './plants';
+import type { Bagian } from '../umum';
 
 /**
  * Pohon terdekat, berdiri di luar pagar; dahan terendahnya menjulur sedikit ke dalam teras.

@@ -15,7 +15,7 @@ export interface App {
 /** Satu tempat. Punya renderer, kamera, dan putaran frame sendiri; `dispose` tidak boleh menyisakan apa pun. */
 export interface World {
   set(k: keyof Settings): void;
-  hour?(h: number): void; seat?(): void;
+  hour?(h: number): void; seat?(): void; /** buka atau tutup pintu tenda */ door?(): void;
   dispose(): void;
   dev?: object;
 }
@@ -23,4 +23,5 @@ export interface World {
 export const MAPS: Record<MapName, () => Promise<(app: App) => World>> = {
   kamar: () => import('./kamar').then((m) => m.createKamar),
   teras: () => import('./teras').then((m) => m.createTeras),
+  tenda: () => import('./tenda').then((m) => m.createTenda),
 };

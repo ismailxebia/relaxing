@@ -12,6 +12,7 @@ const dbg = import.meta.env.DEV ? new URLSearchParams(location.search) : new URL
 const settings: Settings = {
   map: 'kamar', monitor: 'crt', lamp: false, fairy: false, blind: 0.86, wind: 0.5, ambience: 0.55,
   quality: 'auto', flow: true, hour: 17.4, jam: 18.4, rain: 0, lift: false, pour: 0.75, thunder: true, bulbs: true,
+  jamTenda: 6.5, flap: 0.8, fire: true, glow: true,
 };
 try {
   const s = JSON.parse(localStorage.getItem('cozywatch.room') ?? 'null');
@@ -22,8 +23,9 @@ try {
 } catch { /* pakai bawaan */ }
 const wanted = new URLSearchParams(location.search).get('map'); if (wanted) settings.map = wanted as MapName;
 if (!(settings.map in MAPS)) settings.map = 'kamar';
-if (dbg.has('h')) settings.hour = settings.jam = +dbg.get('h')!;
+if (dbg.has('h')) settings.hour = settings.jam = settings.jamTenda = +dbg.get('h')!;
 if (dbg.has('rain')) { settings.rain = settings.pour = +dbg.get('rain')!; settings.lift = settings.rain > 0; }
+if (dbg.has('flap')) settings.flap = +dbg.get('flap')!;
 if (dbg.has('ql')) settings.quality = dbg.get('ql') as Settings['quality'];
 if (dbg.has('m')) settings.monitor = dbg.get('m') as Settings['monitor'];
 const saveSoon = (() => { let t = 0; return () => { clearTimeout(t); t = window.setTimeout(() => { try { localStorage.setItem('cozywatch.room', JSON.stringify(settings)); } catch { /* abaikan */ } }, 400); }; })();
@@ -46,10 +48,10 @@ ui = createUI(document.getElementById('ui')!, tv, settings, {
     if (k === 'map') { if (!same) void go(settings.map); return; }
     if (k === 'ambience') amb.volume = v as number;
     world?.set(k);
-    if (!['wind', 'blind', 'ambience', 'hour', 'jam', 'rain', 'pour'].includes(k)) ui.sync();
+    if (!['wind', 'blind', 'ambience', 'hour', 'jam', 'jamTenda', 'rain', 'pour', 'flap'].includes(k)) ui.sync();
   },
   hour(h) { world?.hour?.(h); },
-  seat() { world?.seat?.(); },
+  seat() { world?.seat?.(); }, door() { world?.door?.(); },
 });
 
 const app: App = {

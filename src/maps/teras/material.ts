@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAMPUR, TAMBAH, TUTUP } from '../umum';
 import { DUNIA, HASH, TERANG, U } from './light';
 
 export interface Bahan {
@@ -20,10 +21,7 @@ export interface Bahan {
   titik?: boolean;
 }
 
-/** Alpha kanvas = 1 di mana-mana kecuali lubang layar laptop, jadi benda biasa tidak boleh menyentuhnya. */
-export const TUTUP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
-export const CAMPUR = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
-export const TAMBAH = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
+export { CAMPUR, TAMBAH, TUTUP };
 
 /** Satu shader untuk hampir semua benda di teras. */
 export function bahan(o: Bahan = {}) {

@@ -1,36 +1,10 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { rng } from '../../core/globals';
 import { loft } from '../../world/geo';
+import type { Bagian } from '../umum';
 import { T } from './light';
 import { bahan } from './material';
 import { PANTUL } from './terrace';
-
-export interface Bagian { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial; h: number }
-/** Memuat GLB yang dipadatkan dan mengembalikannya per nama, sudah dalam meter dan float. asli = posisinya dibiarkan seperti di berkas. */
-export async function muatModel(url: string, manager: THREE.LoadingManager, asli = false) {
-  const gltf = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).loadAsync(url), out = new Map<string, Bagian>();
-  for (const s of gltf.scenes) {
-    s.updateMatrixWorld(true);
-    s.traverse((o) => {
-      const m = o as THREE.Mesh; if (!m.isMesh) return; // benda dengan beberapa bahan (bangku) punya induk sendiri dan diletakkan sebagai satu kesatuan
-      const src = m.geometry, g = new THREE.BufferGeometry();
-      for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) { // buka kuantisasi
-        const a = src.attributes[k]; if (!a) continue; const f = new Float32Array(a.count * n);
-        for (let i = 0; i < a.count; i++) { f[i * n] = a.getX(i); f[i * n + 1] = a.getY(i); if (n === 3) f[i * n + 2] = a.getZ(i); }
-        g.setAttribute(k, new THREE.BufferAttribute(f, n));
-      }
-      if (src.index) g.setIndex(new THREE.BufferAttribute(new Uint32Array(src.index.array), 1));
-      g.applyMatrix4(m.matrixWorld); if (asli) { out.set(m.name, { geo: g, mat: m.material as THREE.MeshStandardMaterial, h: 0 }); return; }
-      const b = new THREE.Box3(); if (o.parent && o.parent !== s) b.setFromObject(o.parent); else { g.computeBoundingBox(); b.copy(g.boundingBox!); }
-      // Letakkan di tengah dengan dasar di y = 0.
-      g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
-      out.set(o.parent && o.parent !== s ? `${o.parent.name}/${out.size}` : m.name, { geo: g, mat: m.material as THREE.MeshStandardMaterial, h: b.max.y - b.min.y });
-    });
-  }
-  return out;
-}
 
 /** Daun dan bunga: batang mengayun oleh angin, dan sesekali tersentak saat tetes besar jatuh tepat di atasnya. */
 const GOYANG = /* glsl */ `
